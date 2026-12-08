@@ -1,5 +1,6 @@
 #include "game.h"
 #include "game_colors.h"
+#include "mg_scenes.h"
 #include <Arduino.h>
 #include <math.h>
 
@@ -14,7 +15,6 @@ bool RedWareGame::initBosses() {
             _m.ex[0]    = 206.0f;
             _m.step     = 0;
             _m.timerA   = 0.95f;
-            _m.cooldown = 0.0f;
             return true;
         }
         case MG_BOSS_WIDOW: {
@@ -26,53 +26,118 @@ bool RedWareGame::initBosses() {
             _m.ex[0]    = 208.0f;
             _m.step     = 0;
             _m.timerA   = 0.85f;
-            _m.cooldown = 0.0f;
             return true;
         }
         case MG_BOSS_TOLLKEEPER: {
             _cmdText    = "BOSS: TOLLKEEPER!";
             _hintText   = "JUMP WAVES -> SMASH!";
             _mgDuration = 14.0f;
-            _m.count    = 3; // 3 golden lantern seals
+            _m.count    = 3;
             _m.px       = 48.0f;
             _m.py       = 92.0f;
-            _m.pvy      = 0.0f;
             _m.onGround = true;
-            _m.ex[0]    = 206.0f; // Tollkeeper X
-            _m.step     = 0;      // 0=slam telegraph, 1=waves rolling, 2=seal exposed!, 3=hit recoil
+            _m.ex[0]    = 206.0f;
+            _m.step     = 0;
             _m.timerA   = 0.85f;
-            _m.eAlive[1]= false;  // wave 1
-            _m.eAlive[2]= false;  // wave 2
             return true;
         }
         case MG_BOSS_HART: {
             _cmdText    = "BOSS: BRIAR HART!";
             _hintText   = "JUMP -> MASH CLASH!";
             _mgDuration = 15.0f;
-            _m.count    = 3; // 3 emerald antler gems
+            _m.count    = 3;
             _m.px       = 48.0f;
             _m.py       = 94.0f;
-            _m.pvy      = 0.0f;
             _m.onGround = true;
-            _m.ex[0]    = 194.0f; // 96x96 Briar Hart X
-            _m.step     = 0;      // 0=telegraph, 1=briar waves, 2=antler clash MASH!, 3=recoil
+            _m.ex[0]    = 194.0f;
+            _m.step     = 0;
             _m.timerA   = 0.85f;
-            _m.targetCount = 0;   // mash progress during clash (need 5!)
-            _m.eAlive[1]= false;
+            return true;
+        }
+        case MG_BOSS_WITCH_BREW: {
+            _cmdText    = "BOSS: MEGA WITCH!";
+            _hintText   = "DUCK HEX -> TIP POT!";
+            _mgDuration = 14.0f;
+            _m.count    = 3; // 3 cauldron tips
+            _m.px       = 48.0f;
+            _m.ex[0]    = 208.0f; // Witch X
+            _m.step     = 0;      // 0=charge hex, 1=hex bolt flying, 2=cauldron vulnerable!, 3=recoil
+            _m.timerA   = 0.85f;
+            return true;
+        }
+        case MG_BOSS_HUNTER_DUEL: {
+            _cmdText    = "BOSS: 3X DUEL!";
+            _hintText   = "TAP ONLY ON ! FLASH";
+            _mgDuration = 13.5f;
+            _m.count    = 3; // 3 quick-draw rounds!
+            _m.px       = 56.0f;
+            _m.ex[0]    = 212.0f;
+            _m.step     = 0; // 0=staredown wait, 1=DRAW!, 2=round win reset
+            _m.timerA   = randf(0.95f, 1.75f);
+            _m.timerB   = 0.62f;
+            return true;
+        }
+        case MG_BOSS_RETRO_MECHA: {
+            _cmdText    = "BOSS: MECHA WOLF!";
+            _hintText   = "TAP TO BLAST CORE!";
+            _mgDuration = 13.0f;
+            _m.count    = 4; // 4 retro laser hits!
+            _m.px       = 40.0f;  // Red ship X (auto-sweeps left-right!)
+            _m.pvx      = 128.0f;
+            _m.ex[0]    = 134.0f; // Mecha Wolf boss X at top
+            _m.evx[0]   = 78.0f;
+            _m.eAlive[1]= false;  // player laser
+            _m.eAlive[2]= false;  // boss plasma drop
+            _m.timerA   = 1.2f;
+            return true;
+        }
+        case MG_BOSS_FINAL_WOLF: {
+            _cmdText    = "FINAL BOSS: ALPHA!";
+            _hintText   = "PARRY -> MASH -> SLASH!";
+            _mgDuration = 16.0f;
+            _m.count    = 3; // 3 distinct grand-finale phases (3=Parry, 2=Mash Clash, 1=Quick-Draw Finisher!)
+            _m.px       = 46.0f;
+            _m.ex[0]    = 208.0f;
+            _m.step     = 0;
+            _m.timerA   = 0.85f;
             return true;
         }
         default: return false;
     }
 }
 
-// =========================================================================
-//               BOSS 1: BIG BAD WOLF BOSS (3-HIT PARRY!)
-// =========================================================================
+void RedWareGame::updateBosses(float dt, const InputState& in) {
+    switch (_curMg) {
+        case MG_BOSS_WOLF:        updateMgBossWolf(dt, in); break;
+        case MG_BOSS_WIDOW:       updateMgBossWidow(dt, in); break;
+        case MG_BOSS_TOLLKEEPER:  updateMgBossTollkeeper(dt, in); break;
+        case MG_BOSS_HART:        updateMgBossHart(dt, in); break;
+        case MG_BOSS_WITCH_BREW:  updateMgBossWitchBrew(dt, in); break;
+        case MG_BOSS_HUNTER_DUEL: updateMgBossHunterDuel(dt, in); break;
+        case MG_BOSS_RETRO_MECHA: updateMgBossRetroMecha(dt, in); break;
+        case MG_BOSS_FINAL_WOLF:  updateMgBossFinalWolf(dt, in); break;
+        default: break;
+    }
+}
 
+void RedWareGame::renderBosses(GfxCanvas& gfx) {
+    switch (_curMg) {
+        case MG_BOSS_WOLF:        renderMgBossWolf(gfx); break;
+        case MG_BOSS_WIDOW:       renderMgBossWidow(gfx); break;
+        case MG_BOSS_TOLLKEEPER:  renderMgBossTollkeeper(gfx); break;
+        case MG_BOSS_HART:        renderMgBossHart(gfx); break;
+        case MG_BOSS_WITCH_BREW:  renderMgBossWitchBrew(gfx); break;
+        case MG_BOSS_HUNTER_DUEL: renderMgBossHunterDuel(gfx); break;
+        case MG_BOSS_RETRO_MECHA: renderMgBossRetroMecha(gfx); break;
+        case MG_BOSS_FINAL_WOLF:  renderMgBossFinalWolf(gfx); break;
+        default: break;
+    }
+}
+
+// ---------- BOSS 1: BIG BAD WOLF BOSS ----------
 void RedWareGame::updateMgBossWolf(float dt, const InputState& in) {
     if (_m.cooldown > 0.0f) _m.cooldown -= dt;
     if (_m.actionTimer > 0.0f) _m.actionTimer -= dt;
-
     if (_m.step == 0) {
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) {
@@ -86,16 +151,11 @@ void RedWareGame::updateMgBossWolf(float dt, const InputState& in) {
             _m.actionTimer = 0.22f;
             if (_m.ex[0] >= 52.0f && _m.ex[0] <= 126.0f) {
                 _m.count--;
-                addHitstop(0.09f);
-                addFlash(C_WHITE, 0.08f);
-                addShake(5.5f);
+                addHitstop(0.09f); addFlash(C_WHITE, 0.08f); addShake(5.5f);
                 spawnBurst(_m.ex[0] - 10.0f, 66.0f, 30, C_GOLD, C_RED_BRIGHT, 60.0f, 165.0f, true, 2);
                 if (_m.count <= 0) { resolveOutcome(true, "WOLF KO!!"); return; }
-                _m.step = 2; _m.timerA = 0.55f;
-                return;
-            } else {
-                _m.cooldown = 0.24f;
-            }
+                _m.step = 2; _m.timerA = 0.55f; return;
+            } else { _m.cooldown = 0.24f; }
         }
         if (_m.ex[0] < 52.0f) { resolveOutcome(false, "MAULED!"); return; }
     } else if (_m.step == 2) {
@@ -118,44 +178,31 @@ void RedWareGame::renderMgBossWolf(GfxCanvas& gfx) {
         gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_RED_BRIGHT : rgb565BE(46, 32, 48));
         gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
     }
-
     bool wolfInZone = (_m.step == 1 && _m.ex[0] >= 52.0f && _m.ex[0] <= 126.0f);
-    uint16_t zCol = wolfInZone ? C_EMERALD : C_GOLD;
-    gfx.fillRectBlend50(58, 89, 54, 6, zCol);
-    gfx.drawRect(58, 89, 54, 6, wolfInZone ? C_WHITE : zCol);
+    gfx.fillRectBlend50(58, 89, 54, 6, wolfInZone ? C_EMERALD : C_GOLD);
+    gfx.drawRect(58, 89, 54, 6, wolfInZone ? C_WHITE : C_GOLD);
     if (wolfInZone) gfx.drawTextOutlined(66, 22, "NOW!!", C_EMERALD, C_OUTLINE, 2);
 
-    AnimId rAnim = (_m.actionTimer > 0.0f) ? ANIM_ATTACK : (_outcome == Outcome::LOST ? ANIM_HIT : ANIM_IDLE);
-    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, rAnim, _mgTime * 2.0f);
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.actionTimer > 0.0f) ? ANIM_ATTACK : (_outcome == Outcome::LOST ? ANIM_HIT : ANIM_IDLE), _mgTime * 2.0f);
     gfx.fillEllipseShadow((int)_m.px, 96, 10, 3);
     gfx.drawSpriteFeet(SPR_RED, rFr, (int)_m.px, 96, 1, false, (_m.cooldown > 0.0f) ? TINT_SILHOUETTE : TINT_NONE);
     if (_m.actionTimer > 0.08f) gfx.drawRingThick((int)_m.px + 18, 76, 16, 2, C_GOLD);
 
-    AnimId bAnim = ANIM_IDLE;
-    if (_outcome == Outcome::WON) bAnim = ANIM_DEATH;
-    else if (_m.step == 2)        bAnim = ANIM_HIT;
-    else if (_m.step == 1)        bAnim = ANIM_ATTACK;
-    else if (_m.timerA < 0.35f)   bAnim = ANIM_SPECIAL;
+    AnimId bAnim = (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 2 ? ANIM_HIT : (_m.step == 1 ? ANIM_ATTACK : (_m.timerA < 0.35f ? ANIM_SPECIAL : ANIM_IDLE)));
     uint8_t bFr = GfxCanvas::animFrame(SPR_WOLF_BOSS, bAnim, _mgTime * 1.6f, _outcome != Outcome::WON);
     gfx.fillEllipseShadow((int)_m.ex[0], 96, 28, 6);
-    gfx.drawSpriteFeet(SPR_WOLF_BOSS, bFr, (int)_m.ex[0], 96, 2, true,
-                       (_m.step == 2 && _m.timerA > 0.42f) ? TINT_WHITE : TINT_NONE);
+    gfx.drawSpriteFeet(SPR_WOLF_BOSS, bFr, (int)_m.ex[0], 96, 2, true, (_m.step == 2 && _m.timerA > 0.42f) ? TINT_WHITE : TINT_NONE);
     if (_m.step == 0 && _m.timerA < 0.36f) gfx.drawTextOutlined((int)_m.ex[0] - 8, 16, "!", C_GOLD, C_OUTLINE, 2);
 }
 
-// =========================================================================
-//               BOSS 2: BELL WIDOW (3-HIT ORB REFLECT!)
-// =========================================================================
-
+// ---------- BOSS 2: BELL WIDOW ----------
 void RedWareGame::updateMgBossWidow(float dt, const InputState& in) {
     if (_m.cooldown > 0.0f) _m.cooldown -= dt;
     if (_m.actionTimer > 0.0f) _m.actionTimer -= dt;
-
     if (_m.step == 0) {
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) {
-            _m.step = 1;
-            _m.ex[1] = 176.0f; _m.ey[1] = 72.0f;
+            _m.step = 1; _m.ex[1] = 176.0f; _m.ey[1] = 72.0f;
             _m.evx[1] = -(172.0f + (3 - _m.count) * 26.0f) * (0.9f + 0.1f * _speedMult);
             addShake(1.8f);
         }
@@ -163,7 +210,6 @@ void RedWareGame::updateMgBossWidow(float dt, const InputState& in) {
         _m.ex[1] += _m.evx[1] * dt;
         if (_m.count <= 2) _m.ey[1] = 72.0f + sinf(_mgTime * 9.0f) * 8.0f;
         if ((esp_random() % 2) == 0) spawnBurst(_m.ex[1], _m.ey[1], 1, C_VIOLET, C_GOLD, 8.0f, 26.0f, false, 1);
-
         if (_m.cooldown <= 0.0f && in.justPressed) {
             _m.actionTimer = 0.22f;
             if (_m.ex[1] >= 44.0f && _m.ex[1] <= 108.0f) {
@@ -171,17 +217,14 @@ void RedWareGame::updateMgBossWidow(float dt, const InputState& in) {
                 addHitstop(0.08f); addFlash(C_WHITE, 0.07f); addShake(4.0f);
                 spawnBurst(_m.ex[1], _m.ey[1], 22, C_GOLD, C_CYAN, 50.0f, 145.0f, false, 2);
                 return;
-            } else {
-                _m.cooldown = 0.24f;
-            }
+            } else { _m.cooldown = 0.24f; }
         }
         if (_m.ex[1] < 38.0f) { resolveOutcome(false, "CURSED!"); return; }
     } else if (_m.step == 2) {
         _m.ex[1] += _m.evx[1] * dt;
         _m.ey[1] += (64.0f - _m.ey[1]) * clampf(dt * 10.0f, 0.0f, 1.0f);
         if (_m.ex[1] >= 184.0f) {
-            _m.count--;
-            addHitstop(0.08f); addShake(5.5f);
+            _m.count--; addHitstop(0.08f); addShake(5.5f);
             spawnBurst(198.0f, 64.0f, 32, C_GOLD, C_VIOLET, 60.0f, 165.0f, true, 2);
             if (_m.count <= 0) { resolveOutcome(true, "SHATTERED!"); return; }
             _m.step = 3; _m.timerA = 0.55f;
@@ -208,25 +251,18 @@ void RedWareGame::renderMgBossWidow(GfxCanvas& gfx) {
         gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_VIOLET : rgb565BE(40, 30, 52));
         gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
     }
-
     bool orbInZone = (_m.step == 1 && _m.ex[1] >= 44.0f && _m.ex[1] <= 108.0f);
     gfx.drawRingThick(72, 74, 18, 2, orbInZone ? C_EMERALD : C_CYAN);
     if (orbInZone) gfx.drawTextOutlined(56, 22, "HIT!!", C_GOLD, C_OUTLINE, 2);
 
-    AnimId rAnim = (_m.actionTimer > 0.0f) ? ANIM_ATTACK : (_outcome == Outcome::LOST ? ANIM_HIT : ANIM_IDLE);
-    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, rAnim, _mgTime * 2.0f);
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.actionTimer > 0.0f) ? ANIM_ATTACK : (_outcome == Outcome::LOST ? ANIM_HIT : ANIM_IDLE), _mgTime * 2.0f);
     gfx.fillEllipseShadow((int)_m.px, 96, 10, 3);
     gfx.drawSpriteFeet(SPR_RED, rFr, (int)_m.px, 96, 1, false, (_m.cooldown > 0.0f) ? TINT_SILHOUETTE : TINT_NONE);
 
-    AnimId bAnim = ANIM_IDLE;
-    if (_outcome == Outcome::WON) bAnim = ANIM_DEATH;
-    else if (_m.step == 3)        bAnim = ANIM_HIT;
-    else if (_m.step == 0 && _m.timerA < 0.32f) bAnim = ANIM_ATTACK;
+    AnimId bAnim = (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 3 ? ANIM_HIT : (_m.step == 0 && _m.timerA < 0.32f ? ANIM_ATTACK : ANIM_IDLE));
     uint8_t bFr = GfxCanvas::animFrame(SPR_BELL_WIDOW, bAnim, _mgTime * 1.5f, _outcome != Outcome::WON);
-    int hoverY = 96 - (int)(sinf(_mgTime * 3.5f) * 4.0f);
-    gfx.drawSpriteFeet(SPR_BELL_WIDOW, bFr, (int)_m.ex[0], hoverY, 2, true,
+    gfx.drawSpriteFeet(SPR_BELL_WIDOW, bFr, (int)_m.ex[0], 96 - (int)(sinf(_mgTime * 3.5f) * 4.0f), 2, true,
                        (_m.step == 3 && _m.timerA > 0.40f) ? TINT_WHITE : TINT_NONE);
-
     if (_m.step == 1 || _m.step == 2) {
         int ox = (int)_m.ex[1], oy = (int)_m.ey[1];
         gfx.fillCircleBlend50(ox, oy, 13, (_m.step == 2) ? C_GOLD : C_VIOLET);
@@ -236,101 +272,60 @@ void RedWareGame::renderMgBossWidow(GfxCanvas& gfx) {
     }
 }
 
-// =========================================================================
-//         BOSS 3: THE TOLLKEEPER (JUMP SHOCKWAVES -> SMASH SEAL!)
-// =========================================================================
-
+// ---------- BOSS 3: THE TOLLKEEPER ----------
 void RedWareGame::updateMgBossTollkeeper(float dt, const InputState& in) {
     const float groundY = 92.0f;
-    // Jump physics (active in wave-dodge phases!)
     if ((_m.step == 0 || _m.step == 1) && in.justPressed && _m.onGround) {
-        _m.pvy = -220.0f;
-        _m.onGround = false;
+        _m.pvy = -220.0f; _m.onGround = false;
         spawnBurst(_m.px, groundY, 6, C_GOLD, C_CREAM, 18.0f, 55.0f, true, 1);
     }
     if (!_m.onGround) {
-        _m.pvy += 640.0f * dt;
-        _m.py  += _m.pvy * dt;
+        _m.pvy += 640.0f * dt; _m.py += _m.pvy * dt;
         if (_m.py >= groundY) { _m.py = groundY; _m.pvy = 0.0f; _m.onGround = true; }
     }
-
     if (_m.step == 0) {
-        // Staff slam telegraph
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) {
             _m.step = 1;
             float spd = (148.0f + (3 - _m.count) * 20.0f) * (0.92f + 0.08f * _speedMult);
             _m.ex[1] = 176.0f; _m.evx[1] = -spd; _m.eAlive[1] = true;
-            _m.ex[2] = 274.0f; _m.evx[2] = -spd; _m.eAlive[2] = (_m.count <= 2); // 1 wave round 1, 2 waves rounds 2-3!
-            addShake(3.8f);
-            addFlash(C_GOLD, 0.05f);
+            _m.ex[2] = 274.0f; _m.evx[2] = -spd; _m.eAlive[2] = (_m.count <= 2);
+            addShake(3.8f); addFlash(C_GOLD, 0.05f);
         }
     } else if (_m.step == 1) {
-        // Dodge incoming ground shockwaves!
         bool anyWave = false;
         for (int i = 1; i <= 2; ++i) {
             if (!_m.eAlive[i]) continue;
             _m.ex[i] += _m.evx[i] * dt;
-            if (_m.ex[i] > -12.0f) anyWave = true;
-            else _m.eAlive[i] = false;
-
-            if (fabsf(_m.ex[i] - _m.px) < 10.0f && _m.py > groundY - 13.0f) {
-                resolveOutcome(false, "SHOCKED!");
-                return;
-            }
+            if (_m.ex[i] > -12.0f) anyWave = true; else _m.eAlive[i] = false;
+            if (fabsf(_m.ex[i] - _m.px) < 10.0f && _m.py > groundY - 13.0f) { resolveOutcome(false, "SHOCKED!"); return; }
         }
-        if (!anyWave) {
-            // Tollkeeper lowers glowing Golden Soul Seal — SMASH IT!!
-            _m.step   = 2;
-            _m.timerA = 1.55f;
-        }
+        if (!anyWave) { _m.step = 2; _m.timerA = 1.55f; }
     } else if (_m.step == 2) {
-        // Soul Seal vulnerable — TAP TO DASH-SMASH!!
         _m.timerA -= dt;
         if (in.justPressed) {
-            _m.count--;
-            _m.px = 148.0f;
-            addHitstop(0.09f);
-            addFlash(C_WHITE, 0.08f);
-            addShake(5.5f);
+            _m.count--; _m.px = 148.0f;
+            addHitstop(0.09f); addFlash(C_WHITE, 0.08f); addShake(5.5f);
             spawnBurst(182.0f, 68.0f, 34, C_GOLD, C_CYAN, 55.0f, 165.0f, true, 2);
             if (_m.count <= 0) { resolveOutcome(true, "TOLL PAID!!"); return; }
-            _m.step   = 3;
-            _m.timerA = 0.62f;
-            return;
+            _m.step = 3; _m.timerA = 0.62f; return;
         }
-        if (_m.timerA <= 0.0f) {
-            // Missed window, go back to next slam
-            _m.step = 0; _m.timerA = 0.65f;
-        }
+        if (_m.timerA <= 0.0f) { _m.step = 0; _m.timerA = 0.65f; }
     } else if (_m.step == 3) {
         _m.px += (48.0f - _m.px) * clampf(dt * 8.0f, 0.0f, 1.0f);
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) { _m.px = 48.0f; _m.step = 0; _m.timerA = 0.68f; }
     }
-
     if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
 }
 
 void RedWareGame::renderMgBossTollkeeper(GfxCanvas& gfx) {
-    // Stormy lightning-lit medieval stone toll bridge!
-    bool bolt = (((int)(_mgTime * 3.0f)) % 7) == 0 && (fmodf(_mgTime * 3.0f, 1.0f) < 0.14f);
-    gfx.fillGradientV(0, 92, bolt ? 46 : 12, bolt ? 52 : 16, bolt ? 82 : 34, 24, 28, 48);
-    if (bolt) gfx.drawLine(98, 0, 114, 48, C_CYAN, 2);
-
-    // Arched stone bridge floor
-    gfx.fillRect(0, 92, CANVAS_W, 16, C_STONE_DK);
-    gfx.drawHLine(0, 92, CANVAS_W, C_STONE);
-    for (int x = 10; x < CANVAS_W; x += 26) gfx.drawVLine(x, 92, 16, C_NIGHT);
-
-    // Boss HP Seals top-right
+    MgScenes::drawBg(gfx, BG_STORM_CLIFF, _mgTime);
     gfx.drawTextOutlined(146, 4, "KEEPER", C_GOLD, C_OUTLINE, 1);
     for (int i = 0; i < 3; ++i) {
         gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_GOLD : C_STONE_DK);
         gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
     }
-
-    // Rolling golden ground shockwaves!
     for (int i = 1; i <= 2; ++i) {
         if (!_m.eAlive[i]) continue;
         int wx = (int)_m.ex[i];
@@ -338,8 +333,6 @@ void RedWareGame::renderMgBossTollkeeper(GfxCanvas& gfx) {
         gfx.fillTriangle(wx - 8, 92, wx, 74, wx + 8, 92, C_GOLD);
         gfx.fillTriangle(wx - 4, 92, wx, 78, wx + 4, 92, C_WHITE);
     }
-
-    // Exposed Golden Soul Seal in step 2!
     if (_m.step == 2 && _outcome == Outcome::PENDING) {
         int pulse = ((int)(_mgTime * 14.0f) & 1) ? 14 : 11;
         gfx.fillCircleBlend50(146, 74, pulse + 5, C_GOLD);
@@ -347,155 +340,397 @@ void RedWareGame::renderMgBossTollkeeper(GfxCanvas& gfx) {
         gfx.drawRingThick(146, 74, pulse + 2, 2, C_WHITE);
         gfx.drawTextOutlinedCentered(CANVAS_CX, 22, "SMASH!! TAP!", C_EMERALD, C_OUTLINE, 2);
     }
-
-    // Red Riding Hood!
-    AnimId rAnim = (_m.step == 3) ? ANIM_ATTACK : (_m.onGround ? ANIM_IDLE : ANIM_SPECIAL);
-    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, rAnim, _mgTime * 2.0f);
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.step == 3) ? ANIM_ATTACK : (_m.onGround ? ANIM_IDLE : ANIM_SPECIAL), _mgTime * 2.0f);
     gfx.fillEllipseShadow((int)_m.px, 94, _m.onGround ? 10 : 6, 3);
     gfx.drawSpriteFeet(SPR_RED, rFr, (int)_m.px, (int)_m.py, 1, false);
 
-    // GIANT 48x48 TOLLKEEPER AT 2x SCALE!
-    AnimId bAnim = ANIM_IDLE;
-    if (_outcome == Outcome::WON) bAnim = ANIM_DEATH;
-    else if (_m.step == 3)        bAnim = ANIM_HIT;
-    else if (_m.step == 2)        bAnim = ANIM_SPECIAL;
-    else if (_m.step == 0 && _m.timerA < 0.35f) bAnim = ANIM_ATTACK;
+    AnimId bAnim = (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 3 ? ANIM_HIT : (_m.step == 2 ? ANIM_SPECIAL : (_m.step == 0 && _m.timerA < 0.35f ? ANIM_ATTACK : ANIM_IDLE)));
     uint8_t bFr = GfxCanvas::animFrame(SPR_TOLLKEEPER, bAnim, _mgTime * 1.5f, _outcome != Outcome::WON);
     gfx.fillEllipseShadow((int)_m.ex[0], 94, 24, 5);
-    gfx.drawSpriteFeet(SPR_TOLLKEEPER, bFr, (int)_m.ex[0], 94, 2, true,
-                       (_m.step == 3 && _m.timerA > 0.45f) ? TINT_WHITE : TINT_NONE);
+    gfx.drawSpriteFeet(SPR_TOLLKEEPER, bFr, (int)_m.ex[0], 94, 2, true, (_m.step == 3 && _m.timerA > 0.45f) ? TINT_WHITE : TINT_NONE);
 }
 
-// =========================================================================
-//         BOSS 4: 96x96 BRIAR HART (JUMP WAVE -> MASH ANTLER CLASH!)
-// =========================================================================
-
+// ---------- BOSS 4: 96x96 BRIAR HART ----------
 void RedWareGame::updateMgBossHart(float dt, const InputState& in) {
     const float groundY = 94.0f;
-
     if ((_m.step == 0 || _m.step == 1) && in.justPressed && _m.onGround) {
-        _m.pvy = -222.0f;
-        _m.onGround = false;
+        _m.pvy = -222.0f; _m.onGround = false;
         spawnBurst(_m.px, groundY, 6, C_EMERALD, C_GOLD, 18.0f, 55.0f, true, 1);
     }
     if (!_m.onGround) {
-        _m.pvy += 640.0f * dt;
-        _m.py  += _m.pvy * dt;
+        _m.pvy += 640.0f * dt; _m.py += _m.pvy * dt;
         if (_m.py >= groundY) { _m.py = groundY; _m.pvy = 0.0f; _m.onGround = true; }
     }
-
     if (_m.step == 0) {
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) {
-            _m.step = 1;
-            _m.ex[1] = 166.0f;
-            _m.evx[1] = -(152.0f + (3 - _m.count) * 22.0f);
-            _m.eAlive[1] = true;
+            _m.step = 1; _m.ex[1] = 166.0f; _m.evx[1] = -(152.0f + (3 - _m.count) * 22.0f); _m.eAlive[1] = true;
             addShake(3.2f);
         }
     } else if (_m.step == 1) {
         if (_m.eAlive[1]) {
             _m.ex[1] += _m.evx[1] * dt;
-            if (fabsf(_m.ex[1] - _m.px) < 11.0f && _m.py > groundY - 14.0f) {
-                resolveOutcome(false, "THORNED!");
-                return;
-            }
+            if (fabsf(_m.ex[1] - _m.px) < 11.0f && _m.py > groundY - 14.0f) { resolveOutcome(false, "THORNED!"); return; }
             if (_m.ex[1] < -14.0f) _m.eAlive[1] = false;
         }
         if (!_m.eAlive[1]) {
-            // ANTLER CLASH MASH DUEL!!
-            _m.step = 2;
-            _m.py   = groundY; _m.pvy = 0.0f; _m.onGround = true;
-            _m.targetCount = 0; // need 5 rapid mashes!
-            _m.timerA = 1.65f;
-            _m.ex[0]  = 140.0f; // Hart lunges right into clash!
-            addShake(4.2f);
-            addFlash(C_EMERALD, 0.07f);
+            _m.step = 2; _m.py = groundY; _m.pvy = 0.0f; _m.onGround = true;
+            _m.targetCount = 0; _m.timerA = 1.65f; _m.ex[0] = 140.0f;
+            addShake(4.2f); addFlash(C_EMERALD, 0.07f);
         }
     } else if (_m.step == 2) {
         _m.timerA -= dt;
         if (in.justPressed) {
-            _m.targetCount++;
-            addShake(3.0f);
+            _m.targetCount++; addShake(3.0f);
             spawnBurst(96.0f, 68.0f, 10, C_GOLD, C_EMERALD, 40.0f, 120.0f, false, 2);
             if (_m.targetCount >= 5) {
-                _m.count--;
-                addHitstop(0.10f);
-                addFlash(C_WHITE, 0.10f);
-                addShake(6.5f);
+                _m.count--; addHitstop(0.10f); addFlash(C_WHITE, 0.10f); addShake(6.5f);
                 spawnBurst(154.0f, 56.0f, 42, C_EMERALD, C_GOLD, 65.0f, 175.0f, true, 2);
                 if (_m.count <= 0) { resolveOutcome(true, "HART FREED!!"); return; }
-                _m.step = 3; _m.timerA = 0.65f;
-                return;
+                _m.step = 3; _m.timerA = 0.65f; return;
             }
         }
-        if (_m.timerA <= 0.0f) {
-            resolveOutcome(false, "OVERPOWERED!");
-            return;
-        }
+        if (_m.timerA <= 0.0f) { resolveOutcome(false, "OVERPOWERED!"); return; }
     } else if (_m.step == 3) {
         _m.ex[0] += (194.0f - _m.ex[0]) * clampf(dt * 7.0f, 0.0f, 1.0f);
         _m.timerA -= dt;
         if (_m.timerA <= 0.0f) { _m.ex[0] = 194.0f; _m.step = 0; _m.timerA = 0.72f; }
     }
-
     if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
 }
 
 void RedWareGame::renderMgBossHart(GfxCanvas& gfx) {
-    // Sacred Blood-and-Emerald Briar Sanctuary under an eclipsed moon!
     gfx.fillGradientV(0, 96, 10, 22, 18, 28, 12, 34);
-    // Eclipsed moon halo
     gfx.fillCircleBlend50(118, 36, 32, C_EMERALD);
     gfx.fillCircle(118, 36, 22, C_EMERALD);
     gfx.fillCircle(118, 36, 18, C_NIGHT);
-    // Sanctuary mossy stone floor
     gfx.fillRect(0, 94, CANVAS_W, 14, rgb565BE(22, 36, 26));
     gfx.drawHLine(0, 94, CANVAS_W, C_EMERALD);
 
-    // Boss HP Antler Gems top-right
     gfx.drawTextOutlined(162, 4, "HART", C_EMERALD, C_OUTLINE, 1);
     for (int i = 0; i < 3; ++i) {
         gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_EMERALD : rgb565BE(26, 42, 34));
         gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
     }
-
-    // Sweeping Emerald Bramble Wave in step 1!
     if (_m.step == 1 && _m.eAlive[1]) {
         int bx = (int)_m.ex[1];
         gfx.fillCircleBlend50(bx, 86, 12, C_EMERALD);
         uint8_t brFr = GfxCanvas::animFrame(SPR_BRAMBLE, ANIM_ATTACK, _mgTime * 2.2f);
         gfx.drawSpriteFeet(SPR_BRAMBLE, brFr, bx, 94, 1, true, TINT_GREEN);
     }
-
-    // COLOSSAL 96x96 NATIVE BRIAR HART BOSS!! (192x192 physical pixels!)
-    AnimId hAnim = ANIM_IDLE;
-    if (_outcome == Outcome::WON) hAnim = ANIM_DEATH;
-    else if (_m.step == 3)        hAnim = ANIM_HIT;
-    else if (_m.step == 2)        hAnim = ANIM_SPECIAL;
-    else if (_m.step == 0 && _m.timerA < 0.35f) hAnim = ANIM_ATTACK;
-
     int clashJit = (_m.step == 2) ? (((int)(_mgTime * 48.0f) & 1) ? 2 : -2) : 0;
+    AnimId hAnim = (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 3 ? ANIM_HIT : (_m.step == 2 ? ANIM_SPECIAL : (_m.step == 0 && _m.timerA < 0.35f ? ANIM_ATTACK : ANIM_IDLE)));
     uint8_t hFr = GfxCanvas::animFrame(SPR_BRIAR_HART, hAnim, _mgTime * 1.4f, _outcome != Outcome::WON);
     gfx.fillEllipseShadow((int)_m.ex[0], 96, 36, 6);
-    gfx.drawSpriteFeet(SPR_BRIAR_HART, hFr, (int)_m.ex[0] + clashJit, 98, 1, true,
-                       (_m.step == 3 && _m.timerA > 0.48f) ? TINT_WHITE : TINT_NONE);
+    gfx.drawSpriteFeet(SPR_BRIAR_HART, hFr, (int)_m.ex[0] + clashJit, 98, 1, true, (_m.step == 3 && _m.timerA > 0.48f) ? TINT_WHITE : TINT_NONE);
 
-    // Red Riding Hood!
-    AnimId rAnim = (_m.step == 2) ? ANIM_ATTACK : (_m.onGround ? ANIM_IDLE : ANIM_SPECIAL);
-    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, rAnim, _mgTime * 2.2f);
     int rx = (_m.step == 2) ? (76 - clashJit) : (int)_m.px;
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.step == 2) ? ANIM_ATTACK : (_m.onGround ? ANIM_IDLE : ANIM_SPECIAL), _mgTime * 2.2f);
     gfx.fillEllipseShadow(rx, 96, _m.onGround ? 10 : 6, 3);
     gfx.drawSpriteFeet(SPR_RED, rFr, rx, (int)_m.py, 1, false);
 
-    // CLASH MASH METER & SPARKS in step 2!
     if (_m.step == 2 && _outcome == Outcome::PENDING) {
         gfx.fillCircleBlend50(96, 72, 16, C_GOLD);
         gfx.fillCircle(96, 72, 6, C_WHITE);
-        gfx.fillRect(42, 18, 108, 12, C_OUTLINE);
-        gfx.drawRect(42, 18, 108, 12, C_WHITE);
-        gfx.fillRect(44, 20, (104 * _m.targetCount) / 5, 8, C_EMERALD);
+        MgScenes::drawMeterBar(gfx, 42, 18, 108, 12, (float)_m.targetCount / 5.0f, C_EMERALD);
         bool blink = (((int)(_mgTime * 14.0f)) & 1) == 0;
         gfx.drawTextOutlined(48, 34, "CLASH! MASH!!", blink ? C_GOLD : C_WHITE, C_OUTLINE, 2);
+    }
+}
+
+// ---------- BOSS 5: MEGA WITCH CAULDRON ----------
+void RedWareGame::updateMgBossWitchBrew(float dt, const InputState& in) {
+    if (_m.actionTimer > 0.0f) _m.actionTimer -= dt;
+    if (_m.cooldown > 0.0f) _m.cooldown -= dt;
+
+    if ((_m.step == 0 || _m.step == 1) && in.justPressed && _m.cooldown <= 0.0f) {
+        _m.actionTimer = 0.44f; // duck under high hex beam!
+        _m.cooldown    = 0.48f;
+    }
+
+    if (_m.step == 0) {
+        _m.timerA -= dt;
+        if (_m.timerA <= 0.0f) {
+            _m.step = 1;
+            _m.ex[1] = 176.0f;
+            _m.evx[1] = -(210.0f + (3 - _m.count) * 28.0f);
+            _m.flagA = false;
+            addShake(2.2f);
+        }
+    } else if (_m.step == 1) {
+        _m.ex[1] += _m.evx[1] * dt;
+        if (_m.ex[1] >= _m.px - 10.0f && _m.ex[1] <= _m.px + 12.0f) {
+            if (_m.actionTimer <= 0.0f) { resolveOutcome(false, "HEXED!!"); return; }
+            else if (!_m.flagA) { _m.flagA = true; spawnBurst(_m.px, 56.0f, 12, C_EMERALD, C_WHITE, 25.0f, 80.0f, false, 1); }
+        }
+        if (_m.ex[1] < -14.0f) {
+            _m.step = 2; _m.timerA = 1.55f; // Cauldron exposed! TAP TO TIP IT!
+        }
+    } else if (_m.step == 2) {
+        _m.timerA -= dt;
+        if (in.justPressed) {
+            _m.count--; _m.px = 132.0f;
+            addHitstop(0.09f); addFlash(C_EMERALD, 0.08f); addShake(5.5f);
+            spawnBurst(154.0f, 76.0f, 36, C_EMERALD, C_VIOLET, 55.0f, 165.0f, true, 2);
+            if (_m.count <= 0) { resolveOutcome(true, "BREW SPILLED!"); return; }
+            _m.step = 3; _m.timerA = 0.62f; return;
+        }
+        if (_m.timerA <= 0.0f) { _m.step = 0; _m.timerA = 0.65f; }
+    } else if (_m.step == 3) {
+        _m.px += (48.0f - _m.px) * clampf(dt * 8.0f, 0.0f, 1.0f);
+        _m.timerA -= dt;
+        if (_m.timerA <= 0.0f) { _m.px = 48.0f; _m.step = 0; _m.timerA = 0.65f; }
+    }
+    if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
+}
+
+void RedWareGame::renderMgBossWitchBrew(GfxCanvas& gfx) {
+    MgScenes::drawBg(gfx, BG_WITCH_LAB, _mgTime);
+    gfx.drawTextOutlined(156, 4, "WITCH", C_EMERALD, C_OUTLINE, 1);
+    for (int i = 0; i < 3; ++i) {
+        gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_EMERALD : C_STONE_DK);
+        gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
+    }
+
+    MgScenes::drawCauldron(gfx, 154, 76, _mgTime, (_m.step == 2) ? C_GOLD : C_EMERALD);
+    if (_m.step == 2 && _outcome == Outcome::PENDING) {
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 22, "TIP POT!! TAP!", C_GOLD, C_OUTLINE, 2);
+    }
+
+    uint8_t wFr = GfxCanvas::animFrame(SPR_WITCH, (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 3 ? ANIM_HIT : ANIM_ATTACK), _mgTime * 1.6f, _outcome != Outcome::WON);
+    gfx.drawSpriteFeet(SPR_WITCH, wFr, (int)_m.ex[0], 92, 2, true, (_m.step == 3 && _m.timerA > 0.45f) ? TINT_WHITE : TINT_NONE);
+
+    if (_m.step == 0 && _m.timerA < 0.30f) {
+        gfx.drawDottedLine(176, 56, 16, 56, C_VIOLET, 5);
+        gfx.drawTextOutlined(170, 26, "DUCK!", C_PINK, C_OUTLINE, 1);
+    }
+    if (_m.step == 1) {
+        int bx = (int)_m.ex[1];
+        gfx.fillCircleBlend50(bx, 56, 11, C_VIOLET);
+        gfx.fillCircle(bx, 56, 6, C_PINK);
+        gfx.fillCircle(bx, 56, 3, C_WHITE);
+    }
+
+    bool ducking = (_m.actionTimer > 0.0f && (_m.step == 0 || _m.step == 1));
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.step == 3) ? ANIM_ATTACK : ANIM_IDLE, _mgTime * 1.8f);
+    if (ducking) gfx.drawSpriteFeet(SPR_RED, rFr, (int)_m.px, 108, 1, false);
+    else         gfx.drawSpriteFeet(SPR_RED, rFr, (int)_m.px, 92, 2, false);
+}
+
+// ---------- BOSS 6: ROGUE HUNTER 3-ROUND QUICK-DRAW ----------
+void RedWareGame::updateMgBossHunterDuel(float dt, const InputState& in) {
+    if (_m.step == 0) {
+        _m.timerA -= dt;
+        if (_mgTime > 0.28f && in.justPressed) {
+            resolveOutcome(false, "FOUL DRAW!");
+            return;
+        }
+        if (_m.timerA <= 0.0f) {
+            _m.step = 1;
+            _m.timerB = 0.62f - (3 - _m.count) * 0.09f;
+            addFlash(C_WHITE, 0.07f);
+            addShake(3.0f);
+        }
+    } else if (_m.step == 1) {
+        _m.timerB -= dt;
+        if (in.justPressed) {
+            _m.count--;
+            _m.px = 186.0f;
+            addHitstop(0.09f); addFlash(C_GOLD, 0.08f); addShake(5.0f);
+            spawnBurst(208.0f, 64.0f, 30, C_GOLD, C_WHITE, 55.0f, 160.0f, false, 2);
+            if (_m.count <= 0) { resolveOutcome(true, "DUEL MASTER!"); return; }
+            _m.step = 2; _m.timerA = 0.72f;
+            return;
+        }
+        if (_m.timerB <= 0.0f) { resolveOutcome(false, "OUTDRAWN!"); return; }
+    } else if (_m.step == 2) {
+        _m.px += (56.0f - _m.px) * clampf(dt * 7.0f, 0.0f, 1.0f);
+        _m.timerA -= dt;
+        if (_m.timerA <= 0.0f) {
+            _m.px = 56.0f; _m.step = 0; _m.timerA = randf(0.85f, 1.65f);
+        }
+    }
+    if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
+}
+
+void RedWareGame::renderMgBossHunterDuel(GfxCanvas& gfx) {
+    MgScenes::drawBg(gfx, BG_DAWN_CANYON, _mgTime);
+    gfx.fillRect(0, 0, CANVAS_W, 13, C_BLACK);
+    gfx.fillRect(0, 92, CANVAS_W, 15, C_BLACK);
+
+    gfx.drawTextOutlined(146, 3, "HUNTER", C_AMBER, C_OUTLINE, 1);
+    for (int i = 0; i < 3; ++i) {
+        gfx.fillCircle(206 + i * 14, 6, 4, (i < _m.count) ? C_AMBER : C_STONE_DK);
+        gfx.drawCircle(206 + i * 14, 6, 5, C_WHITE);
+    }
+
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED,    (_m.step == 2) ? ANIM_ATTACK : ANIM_IDLE, _mgTime * 1.6f);
+    uint8_t hFr = GfxCanvas::animFrame(SPR_HUNTER, (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.step == 2 ? ANIM_HIT : ANIM_SPECIAL), _mgTime * 1.5f, _outcome != Outcome::WON);
+    gfx.drawSpriteFeet(SPR_RED,    rFr, (int)_m.px,    92, 2, false);
+    gfx.drawSpriteFeet(SPR_HUNTER, hFr, (int)_m.ex[0], 92, 2, true, (_m.step == 2 && _m.timerA > 0.55f) ? TINT_WHITE : TINT_NONE);
+
+    if (_m.step == 1 && _outcome == Outcome::PENDING) {
+        gfx.fillCircle(CANVAS_CX, 50, 20, C_CRIMSON);
+        gfx.drawRingThick(CANVAS_CX, 50, 21, 2, C_GOLD);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 39, "!", C_WHITE, C_OUTLINE, 3);
+    } else if (_m.step == 0 && _bannerTimer <= 0.0f) {
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 22, "WAIT FOR !", C_CREAM, C_OUTLINE, 1);
+    }
+}
+
+// ---------- BOSS 7: 8-BIT MECHA WOLF (RETRO SHOOTER BOSS!) ----------
+void RedWareGame::updateMgBossRetroMecha(float dt, const InputState& in) {
+    // Player cannon sweeps left-right smoothly along bottom; tap fires vertical neon bolt!
+    _m.px += _m.pvx * dt;
+    if (_m.px > 236.0f) { _m.px = 236.0f; _m.pvx = -fabsf(_m.pvx); }
+    if (_m.px < 32.0f)  { _m.px = 32.0f;  _m.pvx =  fabsf(_m.pvx); }
+
+    // Mecha Wolf patrols across top!
+    _m.ex[0] += _m.evx[0] * dt;
+    if (_m.ex[0] > 220.0f) { _m.ex[0] = 220.0f; _m.evx[0] = -fabsf(_m.evx[0]); }
+    if (_m.ex[0] < 48.0f)  { _m.ex[0] = 48.0f;  _m.evx[0] =  fabsf(_m.evx[0]); }
+
+    if (_m.actionTimer > 0.0f) _m.actionTimer -= dt;
+
+    if (in.justPressed && !_m.eAlive[1]) {
+        _m.eAlive[1] = true;
+        _m.ex[1] = _m.px;
+        _m.ey[1] = 86.0f;
+        spawnBurst(_m.px, 86.0f, 5, C_CYAN, C_WHITE, 15.0f, 45.0f, false, 1);
+    }
+    if (_m.eAlive[1]) {
+        _m.ey[1] -= 235.0f * dt;
+        if (fabsf(_m.ex[1] - _m.ex[0]) < 24.0f && _m.ey[1] <= 46.0f) {
+            _m.eAlive[1] = false;
+            _m.count--;
+            _m.actionTimer = 0.25f;
+            addHitstop(0.07f); addShake(4.5f);
+            spawnBurst(_m.ex[0], 34.0f, 28, C_CYAN, C_GOLD, 50.0f, 150.0f, false, 2);
+            if (_m.count <= 0) { resolveOutcome(true, "MECHA KO!!"); return; }
+            _m.evx[0] *= 1.18f;
+        } else if (_m.ey[1] < 4.0f) {
+            _m.eAlive[1] = false;
+        }
+    }
+    if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
+}
+
+void RedWareGame::renderMgBossRetroMecha(GfxCanvas& gfx) {
+    MgScenes::drawBg(gfx, BG_RETRO_CRT, _mgTime);
+    gfx.drawTextOutlined(146, 5, "MECHA", C_CYAN, C_OUTLINE, 1);
+    for (int i = 0; i < 4; ++i) {
+        gfx.fillRect(192 + i * 14, 5, 10, 6, (i < _m.count) ? C_EMERALD : C_STONE_DK);
+    }
+
+    // Giant 8-bit Mecha Wolf Boss at top!
+    uint8_t bFr = GfxCanvas::animFrame(SPR_WOLF_BOSS, (_outcome == Outcome::WON) ? ANIM_DEATH : ANIM_ATTACK, _mgTime * 1.8f, _outcome != Outcome::WON);
+    gfx.drawSprite(SPR_WOLF_BOSS, bFr, (int)_m.ex[0], 34, 1, false, (_m.actionTimer > 0.0f) ? TINT_WHITE : TINT_CYAN);
+    gfx.drawRect((int)_m.ex[0] - 24, 14, 48, 36, C_CYAN);
+
+    // Player neon laser bolt
+    if (_m.eAlive[1]) {
+        gfx.fillRect((int)_m.ex[1] - 2, (int)_m.ey[1] - 6, 4, 12, C_GOLD);
+        gfx.drawVLine((int)_m.ex[1], (int)_m.ey[1] - 8, 16, C_WHITE);
+    }
+
+    // Red's arcade starfighter cannon at bottom!
+    int sx = (int)_m.px;
+    gfx.fillTriangle(sx, 82, sx - 12, 98, sx + 12, 98, C_RED_BRIGHT);
+    gfx.fillRect(sx - 3, 86, 6, 10, C_WHITE);
+    gfx.drawDottedLine(sx, 80, sx, 48, C_GOLD, 6);
+}
+
+// ---------- BOSS 8: FINAL BLOOD-MOON ALPHA (PARRY -> CLASH -> SLASH FINALE!) ----------
+void RedWareGame::updateMgBossFinalWolf(float dt, const InputState& in) {
+    if (_m.cooldown > 0.0f) _m.cooldown -= dt;
+    if (_m.actionTimer > 0.0f) _m.actionTimer -= dt;
+
+    if (_m.count == 3) {
+        // PHASE 1: Lunge Parry!
+        if (_m.step == 0) {
+            _m.timerA -= dt;
+            if (_m.timerA <= 0.0f) { _m.step = 1; _m.evx[0] = -255.0f; addShake(2.5f); }
+        } else {
+            _m.ex[0] += _m.evx[0] * dt;
+            if (_m.cooldown <= 0.0f && in.justPressed) {
+                _m.actionTimer = 0.22f;
+                if (_m.ex[0] >= 50.0f && _m.ex[0] <= 128.0f) {
+                    _m.count = 2; _m.step = 0; _m.targetCount = 0; _m.timerA = 1.75f; _m.ex[0] = 128.0f;
+                    addHitstop(0.10f); addFlash(C_WHITE, 0.09f); addShake(5.5f);
+                    spawnBurst(108.0f, 66.0f, 30, C_GOLD, C_RED_BRIGHT, 60.0f, 165.0f, true, 2);
+                    return;
+                } else { _m.cooldown = 0.24f; }
+            }
+            if (_m.ex[0] < 50.0f) { resolveOutcome(false, "CRUSHED!"); return; }
+        }
+    } else if (_m.count == 2) {
+        // PHASE 2: Rapid Mash Power Clash (6 mashes)!
+        _m.timerA -= dt;
+        if (in.justPressed) {
+            _m.targetCount++; addShake(3.0f);
+            spawnBurst(96.0f, 68.0f, 10, C_GOLD, C_CRIMSON, 45.0f, 130.0f, false, 2);
+            if (_m.targetCount >= 6) {
+                _m.count = 1; _m.step = 0; _m.ex[0] = 208.0f;
+                _m.timerA = randf(0.85f, 1.45f); _m.timerB = 0.56f;
+                addHitstop(0.10f); addFlash(C_GOLD, 0.09f); addShake(6.0f);
+                return;
+            }
+        }
+        if (_m.timerA <= 0.0f) { resolveOutcome(false, "OVERPOWERED!"); return; }
+    } else if (_m.count == 1) {
+        // PHASE 3: Quick-Draw Blood Moon Finisher!
+        if (_m.step == 0) {
+            _m.timerA -= dt;
+            if (_m.timerA <= 0.0f) { _m.step = 1; addFlash(C_WHITE, 0.07f); addShake(3.0f); }
+        } else {
+            _m.timerB -= dt;
+            if (in.justPressed) {
+                _m.count = 0; _m.px = 232.0f;
+                addHitstop(0.12f); addFlash(C_WHITE, 0.14f); addShake(8.0f);
+                spawnBurst(204.0f, 62.0f, 52, C_GOLD, C_RED_BRIGHT, 70.0f, 190.0f, true, 2);
+                resolveOutcome(true, "LEGENDARY!!");
+                return;
+            }
+            if (_m.timerB <= 0.0f) { resolveOutcome(false, "TOO SLOW!"); return; }
+        }
+    }
+    if (_mgTime >= _mgDuration) resolveOutcome(false, "TIME UP!");
+}
+
+void RedWareGame::renderMgBossFinalWolf(GfxCanvas& gfx) {
+    gfx.fillGradientV(0, 96, 46, 4, 18, 92, 12, 28);
+    gfx.fillCircleBlend50(CANVAS_CX, 46, 44, C_CRIMSON);
+    gfx.fillCircle(CANVAS_CX, 46, 34, C_RED_BRIGHT);
+    gfx.fillRect(0, 94, CANVAS_W, 14, C_NIGHT);
+    gfx.drawHLine(0, 94, CANVAS_W, C_GOLD);
+
+    gfx.drawTextOutlined(146, 4, "ALPHA", C_GOLD, C_OUTLINE, 1);
+    for (int i = 0; i < 3; ++i) {
+        gfx.fillCircle(206 + i * 14, 7, 4, (i < _m.count) ? C_GOLD : C_STONE_DK);
+        gfx.drawCircle(206 + i * 14, 7, 5, C_WHITE);
+    }
+
+    int jit = (_m.count == 2) ? (((int)(_mgTime * 50.0f) & 1) ? 2 : -2) : 0;
+    AnimId bAnim = (_outcome == Outcome::WON) ? ANIM_DEATH : (_m.count == 2 ? ANIM_SPECIAL : ANIM_ATTACK);
+    uint8_t bFr = GfxCanvas::animFrame(SPR_WOLF_BOSS, bAnim, _mgTime * 1.8f, _outcome != Outcome::WON);
+    gfx.drawSpriteFeet(SPR_WOLF_BOSS, bFr, (int)_m.ex[0] + jit, 96, 2, true,
+                       (_m.count == 1 && _m.step == 1) ? TINT_GOLD : TINT_NONE);
+
+    int rx = (_m.count == 2) ? (76 - jit) : (int)_m.px;
+    uint8_t rFr = GfxCanvas::animFrame(SPR_RED, (_m.count == 2 || _m.actionTimer > 0.0f || _outcome == Outcome::WON) ? ANIM_ATTACK : ANIM_IDLE, _mgTime * 2.0f);
+    gfx.drawSpriteFeet(SPR_RED, rFr, rx, 96, 2, _outcome == Outcome::WON);
+
+    if (_m.count == 3 && _m.step == 1 && _m.ex[0] <= 128.0f) {
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 20, "PARRY NOW!", C_EMERALD, C_OUTLINE, 2);
+    } else if (_m.count == 2) {
+        MgScenes::drawMeterBar(gfx, 64, 18, 120, 12, (float)_m.targetCount / 6.0f, C_GOLD);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 34, "MASH CLASH!!", C_GOLD, C_OUTLINE, 2);
+    } else if (_m.count == 1 && _m.step == 1 && _outcome == Outcome::PENDING) {
+        gfx.fillCircle(CANVAS_CX, 50, 22, C_CRIMSON);
+        gfx.drawRingThick(CANVAS_CX, 50, 23, 2, C_GOLD);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 38, "!", C_WHITE, C_OUTLINE, 3);
+    } else if (_outcome == Outcome::WON) {
+        gfx.drawLine(24, 78, 250, 32, C_WHITE, 3);
+        gfx.drawLine(24, 81, 250, 35, C_GOLD, 2);
     }
 }

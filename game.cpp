@@ -12,6 +12,7 @@ void RedWareGame::loadPrefs() {
     if (prefs.begin("redware", true)) {
         _bestScore  = prefs.getInt("best", 0);
         _flipped180 = prefs.getBool("flip", false);
+        prefs.getBytes("seen", _seenMask, SEEN_BYTES);
         prefs.end();
     }
     if (_display && _flipped180) {
@@ -35,13 +36,38 @@ void RedWareGame::saveFlipPref() {
     }
 }
 
+bool RedWareGame::isSeen(MicrogameId id) const {
+    if (id >= MG_TOTAL_COUNT) return true;
+    return (_seenMask[id >> 3] & (1u << (id & 7))) != 0;
+}
+
+void RedWareGame::markSeen(MicrogameId id) {
+    if (id >= MG_TOTAL_COUNT || isSeen(id)) return;
+    _seenMask[id >> 3] |= (uint8_t)(1u << (id & 7));
+    Preferences prefs;
+    if (prefs.begin("redware", false)) {
+        prefs.putBytes("seen", _seenMask, SEEN_BYTES);
+        prefs.end();
+    }
+}
+
+int RedWareGame::countSeen() const {
+    int c = 0;
+    for (int i = 0; i < MG_TOTAL_COUNT; ++i) {
+        if (isSeen((MicrogameId)i)) c++;
+    }
+    return c;
+}
+
 void RedWareGame::begin(DisplayRM67162* display) {
     _display = display;
     memset(_particles, 0, sizeof(_particles));
     memset(_ripples, 0, sizeof(_ripples));
     memset(&_m, 0, sizeof(_m));
+    memset(_seenMask, 0, sizeof(_seenMask));
     loadPrefs();
     _phase = GamePhase::TITLE;
+    _stageTheme = STAGE_ALL_MIX;
     _phaseTime = 0.0f;
     _globalTime = 0.0f;
 }
@@ -57,38 +83,63 @@ void RedWareGame::startNewRun() {
     _newRecord   = false;
     _lastRegular = MG_TOTAL_COUNT;
     refillDeck();
-    startIntermission(false, false, true, true);
+    bool firstBoss = (_stageTheme == STAGE_BOSS_RUSH);
+    startIntermission(false, firstBoss, true, true);
 }
 
 void RedWareGame::refillDeck() {
-    for (int i = 0; i < MG_REGULAR_COUNT; ++i) _deck[i] = (uint8_t)i;
-    for (int i = MG_REGULAR_COUNT - 1; i > 0; --i) {
-        int j = (int)(esp_random() % (uint32_t)(i + 1));
-        uint8_t tmp = _deck[i];
-        _deck[i] = _deck[j];
-        _deck[j] = tmp;
+    int lo = 0, hi = MG_REGULAR_COUNT;
+    switch (_stageTheme) {
+        case STAGE_FOREST:    lo = 0;  hi = 24; break;
+        case STAGE_COTTAGE:   lo = 24; hi = 34; break;
+        case STAGE_CAMP:      lo = 34; hi = 44; break;
+        case STAGE_WITCH:     lo = 44; hi = 54; break;
+        case STAGE_HUNTER:    lo = 54; hi = 64; break;
+        case STAGE_CARNIVAL:  lo = 64; hi = 74; break;
+        case STAGE_RETRO:     lo = 74; hi = 83; break;
+        case STAGE_ABSURD:    lo = 83; hi = 92; break;
+        case STAGE_BOSS_RUSH: lo = 0;  hi = 0;  break;
+        default:              lo = 0;  hi = MG_REGULAR_COUNT; break;
     }
-    if (_lastRegular < MG_REGULAR_COUNT && _deck[0] == (uint8_t)_lastRegular) {
-        uint8_t tmp = _deck[0];
-        _deck[0] = _deck[MG_REGULAR_COUNT - 1];
-        _deck[MG_REGULAR_COUNT - 1] = tmp;
+
+    // Smart unseen-first partition so every run spotlights brand-new microgames first!
+    int unseenCnt = 0;
+    int seenCnt = 0;
+    uint16_t seenBuf[MG_REGULAR_COUNT];
+    for (int id = lo; id < hi; ++id) {
+        if (!isSeen((MicrogameId)id)) _deck[unseenCnt++] = (uint16_t)id;
+        else                          seenBuf[seenCnt++] = (uint16_t)id;
+    }
+    auto shuffleSlice = [](uint16_t* arr, int n) {
+        for (int i = n - 1; i > 0; --i) {
+            int j = (int)(esp_random() % (uint32_t)(i + 1));
+            uint16_t tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+    };
+    shuffleSlice(_deck, unseenCnt);
+    shuffleSlice(seenBuf, seenCnt);
+    for (int i = 0; i < seenCnt; ++i) _deck[unseenCnt + i] = seenBuf[i];
+    _deckLen = unseenCnt + seenCnt;
+
+    if (_deckLen > 1 && _lastRegular < MG_REGULAR_COUNT && _deck[0] == (uint16_t)_lastRegular) {
+        uint16_t tmp = _deck[0];
+        _deck[0] = _deck[_deckLen - 1];
+        _deck[_deckLen - 1] = tmp;
     }
     _deckPos = 0;
 }
 
 MicrogameId RedWareGame::pickNextMicrogame() {
-    // Boss stage every 6 stages so all 4 epic bosses appear cleanly!
-    if ((_stageNum % 6) == 0) {
-        static const MicrogameId BOSS_ORDER[NUM_BOSSES] = {
-            MG_BOSS_WOLF, MG_BOSS_WIDOW, MG_BOSS_TOLLKEEPER, MG_BOSS_HART
-        };
-        MicrogameId boss = BOSS_ORDER[_bossCycle % NUM_BOSSES];
+    if (_stageTheme == STAGE_BOSS_RUSH || (_stageNum % 6) == 0) {
+        // Match themed boss if in a specific stage, otherwise cycle all 8 bosses!
+        int idx = _bossCycle % NUM_BOSSES;
+        if (_stageTheme >= STAGE_FOREST && _stageTheme <= STAGE_ABSURD) {
+            idx = ((int)_stageTheme - 1 + _bossCycle) % NUM_BOSSES;
+        }
         _bossCycle++;
-        return boss;
+        return (MicrogameId)(MG_BOSS_WOLF + idx);
     }
-    if (_deckPos >= MG_REGULAR_COUNT) {
-        refillDeck();
-    }
+    if (_deckPos >= _deckLen) refillDeck();
     MicrogameId pick = (MicrogameId)_deck[_deckPos++];
     _lastRegular = pick;
     return pick;
@@ -103,7 +154,7 @@ void RedWareGame::startIntermission(bool showSpeedUp, bool showBossBanner, bool 
     _interFirst     = wasFirst;
     _interHealed    = false;
 
-    float baseDur = (showSpeedUp || showBossBanner) ? 1.55f : (wasFirst ? 1.05f : 1.15f);
+    float baseDur = (showSpeedUp || showBossBanner) ? 1.45f : (wasFirst ? 1.00f : 1.10f);
     _interDur = baseDur / (0.85f + 0.15f * _speedMult);
 
     if (!wasFirst) {
@@ -128,15 +179,23 @@ void RedWareGame::startMicrogame(MicrogameId id) {
     _isBossStage  = (id >= MG_REGULAR_COUNT);
     _bannerTimer  = (_isBossStage ? 1.05f : 0.78f) / (0.7f + 0.3f * _speedMult);
 
+    markSeen(id);
     memset(&_m, 0, sizeof(_m));
     memset(_particles, 0, sizeof(_particles));
     initMicrogameState();
 }
 
 void RedWareGame::initMicrogameState() {
-    if (initPack1()) return;
-    if (initPack2()) return;
-    if (initPack3()) return;
+    if (_curMg < 10)  { initPack1(); return; }
+    if (_curMg < 17)  { initPack2(); return; }
+    if (_curMg < 24)  { initPack3(); return; }
+    if (_curMg < 34)  { initStageCottage(); return; }
+    if (_curMg < 44)  { initStageCamp(); return; }
+    if (_curMg < 54)  { initStageWitch(); return; }
+    if (_curMg < 64)  { initStageHunter(); return; }
+    if (_curMg < 74)  { initStageCarnival(); return; }
+    if (_curMg < 83)  { initStageRetro(); return; }
+    if (_curMg < 92)  { initStageAbsurd(); return; }
     initBosses();
 }
 
@@ -195,10 +254,7 @@ void RedWareGame::spawnBurst(float x, float y, int count, uint16_t colA, uint16_
 void RedWareGame::spawnRipple(int x, int y) {
     for (int i = 0; i < MAX_RIPPLES; ++i) {
         if (_ripples[i].alpha <= 0.0f) {
-            _ripples[i].x     = (float)x;
-            _ripples[i].y     = (float)y;
-            _ripples[i].r     = 3.0f;
-            _ripples[i].alpha = 1.0f;
+            _ripples[i] = {(float)x, (float)y, 3.0f, 1.0f};
             return;
         }
     }
@@ -235,8 +291,8 @@ void RedWareGame::renderParticles(GfxCanvas& gfx) {
 void RedWareGame::renderRipples(GfxCanvas& gfx) {
     for (int i = 0; i < MAX_RIPPLES; ++i) {
         if (_ripples[i].alpha <= 0.0f) continue;
-        uint16_t col = (_ripples[i].alpha > 0.5f) ? C_WHITE : C_GOLD;
-        gfx.drawCircle((int)_ripples[i].x, (int)_ripples[i].y, (int)_ripples[i].r, col);
+        gfx.drawCircle((int)_ripples[i].x, (int)_ripples[i].y, (int)_ripples[i].r,
+                       (_ripples[i].alpha > 0.5f) ? C_WHITE : C_GOLD);
     }
 }
 
@@ -293,9 +349,7 @@ void RedWareGame::render(GfxCanvas& gfx) {
     gfx.resetOffset();
     renderRipples(gfx);
 
-    if (_flashTime > 0.0f) {
-        gfx.flashOverlay(_flashCol);
-    }
+    if (_flashTime > 0.0f) gfx.flashOverlay(_flashCol);
 
     if (_phase == GamePhase::MICROGAME && _btnDownVisual) {
         gfx.fillCircle(260, 7, 3, C_GOLD);
@@ -309,24 +363,41 @@ void RedWareGame::render(GfxCanvas& gfx) {
     }
 }
 
-// ---------- TITLE SCREEN (WITH ANIMATED CAST PARADE!) ----------
+// ---------- TITLE SCREEN (STAGE SELECT + 100 DISCOVERY TRACKER!) ----------
 
 void RedWareGame::updateTitle(float dt, const InputState& in) {
     (void)dt;
     if ((esp_random() % 18) == 0) {
         spawnBurst(randf(24.0f, 244.0f), randf(18.0f, 92.0f), 1, C_GOLD, C_CRIMSON, 4.0f, 16.0f, false, 1);
     }
-
     if (_phaseTime < 0.25f) return;
 
-    if (in.touchJustPressed && in.touchX >= 224 && in.touchY <= 22) {
-        _flipped180 = !_flipped180;
-        if (_display) _display->setFlipped180(_flipped180);
-        saveFlipPref();
-        _flipToastTimer = 1.2f;
+    // On non-touch dual-button board: GPIO 21 cycles Stage Theme, GPIO 0 plays!
+    if (in.btnAltJustPressed) {
+        _stageTheme = (StageTheme)(((int)_stageTheme + 1) % STAGE_THEME_COUNT);
+        _m.flagB = true; // consume release so cycling doesn't auto-start
+        spawnBurst(CANVAS_CX, 56, 10, C_GOLD, C_CYAN, 20.0f, 65.0f, false, 1);
         return;
     }
 
+    // Touch variant: top-right [180] flips, center stage bar cycles stage
+    if (in.touchJustPressed) {
+        if (in.touchX >= 224 && in.touchY <= 22) {
+            _flipped180 = !_flipped180;
+            if (_display) _display->setFlipped180(_flipped180);
+            saveFlipPref();
+            _flipToastTimer = 1.2f;
+            _m.flagB = true;
+            return;
+        }
+        if (in.touchY >= 46 && in.touchY <= 64) {
+            _stageTheme = (StageTheme)(((int)_stageTheme + 1) % STAGE_THEME_COUNT);
+            _m.flagB = true;
+            return;
+        }
+    }
+
+    // Hold any button >= 0.8s on Title flips 180°!
     if (in.down && in.holdMs >= 800 && !_m.flagA) {
         _m.flagA = true;
         _flipped180 = !_flipped180;
@@ -337,8 +408,9 @@ void RedWareGame::updateTitle(float dt, const InputState& in) {
     }
 
     if (in.justReleased) {
-        if (_m.flagA) {
+        if (_m.flagA || _m.flagB) {
             _m.flagA = false;
+            _m.flagB = false;
             return;
         }
         startNewRun();
@@ -348,7 +420,6 @@ void RedWareGame::updateTitle(float dt, const InputState& in) {
 void RedWareGame::renderTitle(GfxCanvas& gfx) {
     drawNightForestBg(gfx, _globalTime * 16.0f, C_CRIMSON);
 
-    // Velvet crimson theater curtains framing the 536x240 widescreen
     for (int x = 0; x < 16; ++x) {
         uint16_t fold = ((x & 3) < 2) ? rgb565BE(118, 12, 28) : rgb565BE(74, 8, 20);
         gfx.drawVLine(x, 0, CANVAS_H, fold);
@@ -357,49 +428,55 @@ void RedWareGame::renderTitle(GfxCanvas& gfx) {
     gfx.drawVLine(16, 0, CANVAS_H, C_GOLD);
     gfx.drawVLine(CANVAS_W - 17, 0, CANVAS_H, C_GOLD);
 
-    // Heroic Red Riding Hood on left vs rotating WarioWare guest cast on right!
-    static const SpriteId CAST_PARADE[8] = {
-        SPR_WOLF, SPR_WOLF_DISGUISE, SPR_STAG, SPR_HUNTER,
-        SPR_WITCH, SPR_WOODCUTTER, SPR_BEAR, SPR_GRANDMA
+    static const SpriteId STAGE_MASCOT[STAGE_THEME_COUNT] = {
+        SPR_WOLF, SPR_STAG, SPR_GRANDMA, SPR_WOODCUTTER, SPR_WITCH,
+        SPR_HUNTER, SPR_PIP, SPR_GHOST_HUNTER, SPR_WOLF_DISGUISE, SPR_WOLF_BOSS
     };
-    int guestIdx = ((int)(_globalTime / 2.2f)) % 8;
-    SpriteId guest = CAST_PARADE[guestIdx];
+    SpriteId guest = STAGE_MASCOT[_stageTheme];
+    if (_stageTheme == STAGE_ALL_MIX) {
+        static const SpriteId PARADE[8] = {
+            SPR_WOLF, SPR_WOLF_DISGUISE, SPR_STAG, SPR_HUNTER,
+            SPR_WITCH, SPR_WOODCUTTER, SPR_BEAR, SPR_GRANDMA
+        };
+        guest = PARADE[((int)(_globalTime / 2.0f)) % 8];
+    }
 
     uint8_t redFr   = GfxCanvas::animFrame(SPR_RED, ANIM_RUN, _globalTime * 1.15f);
     uint8_t guestFr = GfxCanvas::animFrame(guest,   ANIM_IDLE, _globalTime * 1.15f);
+    int gScale = (guest == SPR_WOLF_BOSS) ? 1 : 2;
     gfx.fillEllipseShadow(44, 104, 18, 5);
     gfx.fillEllipseShadow(224, 104, 20, 5);
     gfx.drawSpriteFeet(SPR_RED, redFr,   44, 104, 2, false);
-    gfx.drawSpriteFeet(guest,   guestFr, 224, 104, 2, true);
+    gfx.drawSpriteFeet(guest,   guestFr, 224, 104, gScale, true);
 
-    // Bouncing WarioWare-style pixel title "REDWARE!"
     static const char* TITLE = "REDWARE!";
     int baseX = CANVAS_CX - gfx.textWidth(TITLE, 3) / 2;
     for (int i = 0; TITLE[i]; ++i) {
         char ch[2] = { TITLE[i], 0 };
         int bounce = (int)(sinf(_globalTime * 5.8f + i * 0.55f) * 3.0f);
         uint16_t col = (i < 3) ? C_RED_BRIGHT : (i < 7 ? C_GOLD : C_WHITE);
-        gfx.drawTextOutlined(baseX + i * 18, 16 + bounce, ch, col, C_OUTLINE, 3);
+        gfx.drawTextOutlined(baseX + i * 18, 13 + bounce, ch, col, C_OUTLINE, 3);
     }
 
-    // Crisp tagline ribbon
-    gfx.fillRect(62, 50, 144, 13, rgb565BE(26, 12, 36));
-    gfx.drawRect(62, 50, 144, 13, C_GOLD);
-    gfx.drawTextCentered(CANVAS_CX, 53, "28 MEGA MICROGAMES!", C_CREAM, 1, false);
+    // Active Stage Selector Pill!
+    gfx.fillRect(58, 46, 152, 15, rgb565BE(26, 12, 38));
+    gfx.drawRect(58, 46, 152, 15, (_stageTheme == STAGE_ALL_MIX) ? C_GOLD : C_CYAN);
+    char stgBuf[32];
+    snprintf(stgBuf, sizeof(stgBuf), "< %s >", stageThemeName(_stageTheme));
+    gfx.drawTextCentered(CANVAS_CX, 50, stgBuf, (_stageTheme == STAGE_ALL_MIX) ? C_CREAM : C_CYAN, 1, false);
 
-    // Best score medal
-    char bestBuf[32];
-    snprintf(bestBuf, sizeof(bestBuf), "BEST SCORE: %02d", _bestScore);
-    gfx.drawTextOutlinedCentered(CANVAS_CX, 71, bestBuf, C_GOLD, C_OUTLINE, 1);
+    // Best Score & 100-Game Discovery Tracker!
+    char statBuf[36];
+    snprintf(statBuf, sizeof(statBuf), "BEST:%02d  SEEN:%02d/100", _bestScore, countSeen());
+    gfx.drawTextOutlinedCentered(CANVAS_CX, 68, statBuf, C_GOLD, C_OUTLINE, 1);
 
-    // Pulsing arcade prompt
+    // Clear button prompt!
     if (((int)(_globalTime * 3.2f) & 1) == 0) {
-        gfx.drawTextOutlinedCentered(CANVAS_CX, 91, "PRESS BUTTON TO PLAY!", C_WHITE, C_CRIMSON, 1);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 87, "BTN1:PLAY  BTN2:STAGE", C_WHITE, C_CRIMSON, 1);
     } else {
-        gfx.drawTextOutlinedCentered(CANVAS_CX, 91, "PRESS BUTTON TO PLAY!", C_GOLD, C_OUTLINE, 1);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 87, "BTN1:PLAY  BTN2:STAGE", C_GOLD, C_OUTLINE, 1);
     }
-
-    gfx.drawText(206, 4, "HOLD:180", rgb565BE(150, 140, 175), 1, false);
+    gfx.drawTextCentered(CANVAS_CX, 104, "HOLD TO FLIP 180", rgb565BE(155, 145, 180), 1, false);
 }
 
 // ---------- INTERMISSION STAGE ----------
@@ -407,7 +484,6 @@ void RedWareGame::renderTitle(GfxCanvas& gfx) {
 void RedWareGame::updateIntermission(float dt, const InputState& in) {
     (void)dt;
     bool earlySkip = (_phaseTime > 0.65f && !_interSpeedUp && !_interBossNext && in.justPressed);
-
     if (_phaseTime >= _interDur || earlySkip) {
         if (_lives <= 0) {
             _phase = GamePhase::GAME_OVER;
@@ -419,8 +495,7 @@ void RedWareGame::updateIntermission(float dt, const InputState& in) {
             }
             return;
         }
-        MicrogameId next = pickNextMicrogame();
-        startMicrogame(next);
+        startMicrogame(pickNextMicrogame());
     }
 }
 
@@ -434,9 +509,14 @@ void RedWareGame::renderIntermission(GfxCanvas& gfx) {
             gfx.fillRect(sx, CANVAS_H - 9, 8, 9, flash ? C_CRIMSON : C_GOLD);
         }
         static const SpriteId BOSS_PREV[NUM_BOSSES] = {
-            SPR_WOLF_BOSS, SPR_BELL_WIDOW, SPR_TOLLKEEPER, SPR_BRIAR_HART
+            SPR_WOLF_BOSS, SPR_BELL_WIDOW, SPR_TOLLKEEPER, SPR_BRIAR_HART,
+            SPR_WITCH, SPR_HUNTER, SPR_WOLF_BOSS, SPR_WOLF_BOSS
         };
-        SpriteId previewBoss = BOSS_PREV[_bossCycle % NUM_BOSSES];
+        int idx = _bossCycle % NUM_BOSSES;
+        if (_stageTheme >= STAGE_FOREST && _stageTheme <= STAGE_ABSURD) {
+            idx = ((int)_stageTheme - 1 + _bossCycle) % NUM_BOSSES;
+        }
+        SpriteId previewBoss = BOSS_PREV[idx];
         int bScale = (previewBoss == SPR_BRIAR_HART) ? 1 : 2;
         uint8_t bFr = GfxCanvas::animFrame(previewBoss, ANIM_SPECIAL, _phaseTime);
         gfx.drawSprite(previewBoss, bFr, CANVAS_CX, 64, bScale, true, flash ? TINT_CRIMSON : TINT_SILHOUETTE);
@@ -471,8 +551,7 @@ void RedWareGame::renderIntermission(GfxCanvas& gfx) {
     gfx.drawHLine(0, 18, CANVAS_W, rgb565BE(74, 52, 92));
     for (int i = 0; i < MAX_LIVES; ++i) {
         bool justLost = (!_interFirst && !_interPrevWon && i == _lives);
-        bool filled = (i < _lives);
-        gfx.drawHeart(18 + i * 16, 9, filled, justLost);
+        gfx.drawHeart(18 + i * 16, 9, i < _lives, justLost);
     }
 
     char hudBuf[32];
@@ -482,14 +561,13 @@ void RedWareGame::renderIntermission(GfxCanvas& gfx) {
     char stgBuf[20];
     snprintf(stgBuf, sizeof(stgBuf), "STAGE %02d", _stageNum);
     float pop = clampf(_phaseTime * 5.0f, 0.0f, 1.0f);
-    int yPop = (int)((1.0f - pop) * -14.0f);
-    gfx.drawTextOutlinedCentered(CANVAS_CX, 25 + yPop, stgBuf, C_WHITE, C_OUTLINE, 2);
+    gfx.drawTextOutlinedCentered(CANVAS_CX, 25 + (int)((1.0f - pop) * -14.0f), stgBuf, C_WHITE, C_OUTLINE, 2);
 
     if (_interFirst) {
         uint8_t fr = GfxCanvas::animFrame(SPR_RED, ANIM_RUN, _phaseTime * 1.3f);
         gfx.fillEllipseShadow(CANVAS_CX, 104, 16, 4);
         gfx.drawSpriteFeet(SPR_RED, fr, CANVAS_CX, 104, 2, false);
-        gfx.drawTextOutlinedCentered(CANVAS_CX, 46, "GET READY!", C_GOLD, C_OUTLINE, 1);
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 46, stageThemeName(_stageTheme), C_GOLD, C_OUTLINE, 1);
     } else if (_interPrevWon) {
         int hop = (int)(fabsf(sinf(_phaseTime * 11.0f)) * 12.0f);
         uint8_t fr = GfxCanvas::animFrame(SPR_RED, ANIM_SPECIAL, _phaseTime * 1.4f);
@@ -511,7 +589,13 @@ void RedWareGame::renderIntermission(GfxCanvas& gfx) {
 
 void RedWareGame::updateGameOver(float dt, const InputState& in) {
     (void)dt;
-    if (_phaseTime > 0.75f && in.justPressed) {
+    if (_phaseTime < 0.70f) return;
+    if (in.btnAltJustPressed) {
+        _phase = GamePhase::TITLE;
+        _phaseTime = 0.0f;
+        return;
+    }
+    if (in.justPressed) {
         startNewRun();
     }
 }
@@ -524,18 +608,19 @@ void RedWareGame::renderGameOver(GfxCanvas& gfx) {
     gfx.drawSpriteFeet(SPR_RED,  redFr,  52, 106, 2, false);
     gfx.drawSpriteFeet(SPR_WOLF, wolfFr, 218, 106, 2, true);
 
-    gfx.drawTextOutlinedCentered(CANVAS_CX, 14, "GAME OVER", C_RED_BRIGHT, C_OUTLINE, 3);
+    gfx.drawTextOutlinedCentered(CANVAS_CX, 12, "GAME OVER", C_RED_BRIGHT, C_OUTLINE, 3);
 
     char scBuf[32];
     snprintf(scBuf, sizeof(scBuf), "SCORE: %02d", _score);
-    gfx.drawTextOutlinedCentered(CANVAS_CX, 48, scBuf, C_WHITE, C_OUTLINE, 2);
+    gfx.drawTextOutlinedCentered(CANVAS_CX, 44, scBuf, C_WHITE, C_OUTLINE, 2);
 
-    char hiBuf[32];
-    snprintf(hiBuf, sizeof(hiBuf), _newRecord ? "NEW BEST: %02d!" : "BEST: %02d", _bestScore);
-    gfx.drawTextOutlinedCentered(CANVAS_CX, 72, hiBuf, _newRecord ? C_EMERALD : C_GOLD, C_OUTLINE, 1);
+    char hiBuf[36];
+    snprintf(hiBuf, sizeof(hiBuf), _newRecord ? "NEW BEST:%02d! SEEN:%02d/100" : "BEST:%02d  SEEN:%02d/100",
+             _bestScore, countSeen());
+    gfx.drawTextOutlinedCentered(CANVAS_CX, 68, hiBuf, _newRecord ? C_EMERALD : C_GOLD, C_OUTLINE, 1);
 
-    if (_phaseTime > 0.75f && (((int)(_phaseTime * 3.5f)) & 1) == 0) {
-        gfx.drawTextOutlinedCentered(CANVAS_CX, 94, "PRESS BUTTON TO RETRY", C_CREAM, C_CRIMSON, 1);
+    if (_phaseTime > 0.70f && (((int)(_phaseTime * 3.5f)) & 1) == 0) {
+        gfx.drawTextOutlinedCentered(CANVAS_CX, 92, "BTN1:RETRY  BTN2:MENU", C_CREAM, C_CRIMSON, 1);
     }
 }
 
@@ -574,7 +659,7 @@ void RedWareGame::updateMicrogame(float dt, const InputState& in) {
                 _speedMult = 1.0f + 0.16f * (float)_speedLevel;
                 triggerSpeed = true;
             }
-            bool nextIsBoss = (_lives > 0 && (_stageNum % 6) == 0);
+            bool nextIsBoss = (_lives > 0 && (_stageTheme == STAGE_BOSS_RUSH || (_stageNum % 6) == 0));
 
             startIntermission(triggerSpeed && !nextIsBoss, nextIsBoss, won, false);
             _interHealed = healed;
@@ -584,79 +669,81 @@ void RedWareGame::updateMicrogame(float dt, const InputState& in) {
 
     _mgTime += dt;
 
-    switch (_curMg) {
-        // Pack 1
-        case MG_JUMP:           updateMgJump(dt, in); break;
-        case MG_SLASH:          updateMgSlash(dt, in); break;
-        case MG_HIDE:           updateMgHide(dt, in); break;
-        case MG_CHOP:           updateMgChop(dt, in); break;
-        case MG_IMPOSTOR:       updateMgImpostor(dt, in); break;
-        case MG_MASH:           updateMgMash(dt, in); break;
-        case MG_WISP:           updateMgWisp(dt, in); break;
-        case MG_FLAPPY:         updateMgFlappy(dt, in); break;
-        case MG_SPORES:         updateMgSpores(dt, in); break;
-        case MG_BEAR:           updateMgBear(dt, in); break;
-        // Pack 2
-        case MG_STAG_LEAP:      updateMgStagLeap(dt, in); break;
-        case MG_HUNTER_DODGE:   updateMgHunterDodge(dt, in); break;
-        case MG_GHOST_LANTERN:  updateMgGhostLantern(dt, in); break;
-        case MG_CAKE_STACK:     updateMgCakeStack(dt, in); break;
-        case MG_RAVEN_STEAL:    updateMgRavenSteal(dt, in); break;
-        case MG_CAT_BALANCE:    updateMgCatBalance(dt, in); break;
-        case MG_PIP_FIND:       updateMgPipFind(dt, in); break;
-        // Pack 3
-        case MG_WISP_LANTERN:   updateMgWispLantern(dt, in); break;
-        case MG_BRIDGE_DASH:    updateMgBridgeDash(dt, in); break;
-        case MG_STRANGER_DOOR:  updateMgStrangerDoor(dt, in); break;
-        case MG_WOLF_TUG:       updateMgWolfTug(dt, in); break;
-        case MG_STAR_WISH:      updateMgStarWish(dt, in); break;
-        case MG_BELL_RING:      updateMgBellRing(dt, in); break;
-        case MG_BASKET_TOSS:    updateMgBasketToss(dt, in); break;
-        // Bosses
-        case MG_BOSS_WOLF:       updateMgBossWolf(dt, in); break;
-        case MG_BOSS_WIDOW:      updateMgBossWidow(dt, in); break;
-        case MG_BOSS_TOLLKEEPER: updateMgBossTollkeeper(dt, in); break;
-        case MG_BOSS_HART:       updateMgBossHart(dt, in); break;
-        default: break;
-    }
+    if (_curMg < 24) {
+        switch (_curMg) {
+            case MG_JUMP:          updateMgJump(dt, in); break;
+            case MG_SLASH:         updateMgSlash(dt, in); break;
+            case MG_HIDE:          updateMgHide(dt, in); break;
+            case MG_CHOP:          updateMgChop(dt, in); break;
+            case MG_IMPOSTOR:      updateMgImpostor(dt, in); break;
+            case MG_MASH:          updateMgMash(dt, in); break;
+            case MG_WISP:          updateMgWisp(dt, in); break;
+            case MG_FLAPPY:        updateMgFlappy(dt, in); break;
+            case MG_SPORES:        updateMgSpores(dt, in); break;
+            case MG_BEAR:          updateMgBear(dt, in); break;
+            case MG_STAG_LEAP:     updateMgStagLeap(dt, in); break;
+            case MG_HUNTER_DODGE:  updateMgHunterDodge(dt, in); break;
+            case MG_GHOST_LANTERN: updateMgGhostLantern(dt, in); break;
+            case MG_CAKE_STACK:    updateMgCakeStack(dt, in); break;
+            case MG_RAVEN_STEAL:   updateMgRavenSteal(dt, in); break;
+            case MG_CAT_BALANCE:   updateMgCatBalance(dt, in); break;
+            case MG_PIP_FIND:      updateMgPipFind(dt, in); break;
+            case MG_WISP_LANTERN:  updateMgWispLantern(dt, in); break;
+            case MG_BRIDGE_DASH:   updateMgBridgeDash(dt, in); break;
+            case MG_STRANGER_DOOR: updateMgStrangerDoor(dt, in); break;
+            case MG_WOLF_TUG:      updateMgWolfTug(dt, in); break;
+            case MG_STAR_WISH:     updateMgStarWish(dt, in); break;
+            case MG_BELL_RING:     updateMgBellRing(dt, in); break;
+            case MG_BASKET_TOSS:   updateMgBasketToss(dt, in); break;
+            default: break;
+        }
+    } else if (_curMg < 34) { updateStageCottage(dt, in); }
+    else if (_curMg < 44)   { updateStageCamp(dt, in); }
+    else if (_curMg < 54)   { updateStageWitch(dt, in); }
+    else if (_curMg < 64)   { updateStageHunter(dt, in); }
+    else if (_curMg < 74)   { updateStageCarnival(dt, in); }
+    else if (_curMg < 83)   { updateStageRetro(dt, in); }
+    else if (_curMg < 92)   { updateStageAbsurd(dt, in); }
+    else                    { updateBosses(dt, in); }
 }
 
 void RedWareGame::renderMicrogame(GfxCanvas& gfx) {
-    switch (_curMg) {
-        // Pack 1
-        case MG_JUMP:           renderMgJump(gfx); break;
-        case MG_SLASH:          renderMgSlash(gfx); break;
-        case MG_HIDE:           renderMgHide(gfx); break;
-        case MG_CHOP:           renderMgChop(gfx); break;
-        case MG_IMPOSTOR:       renderMgImpostor(gfx); break;
-        case MG_MASH:           renderMgMash(gfx); break;
-        case MG_WISP:           renderMgWisp(gfx); break;
-        case MG_FLAPPY:         renderMgFlappy(gfx); break;
-        case MG_SPORES:         renderMgSpores(gfx); break;
-        case MG_BEAR:           renderMgBear(gfx); break;
-        // Pack 2
-        case MG_STAG_LEAP:      renderMgStagLeap(gfx); break;
-        case MG_HUNTER_DODGE:   renderMgHunterDodge(gfx); break;
-        case MG_GHOST_LANTERN:  renderMgGhostLantern(gfx); break;
-        case MG_CAKE_STACK:     renderMgCakeStack(gfx); break;
-        case MG_RAVEN_STEAL:    renderMgRavenSteal(gfx); break;
-        case MG_CAT_BALANCE:    renderMgCatBalance(gfx); break;
-        case MG_PIP_FIND:       renderMgPipFind(gfx); break;
-        // Pack 3
-        case MG_WISP_LANTERN:   renderMgWispLantern(gfx); break;
-        case MG_BRIDGE_DASH:    renderMgBridgeDash(gfx); break;
-        case MG_STRANGER_DOOR:  renderMgStrangerDoor(gfx); break;
-        case MG_WOLF_TUG:       renderMgWolfTug(gfx); break;
-        case MG_STAR_WISH:      renderMgStarWish(gfx); break;
-        case MG_BELL_RING:      renderMgBellRing(gfx); break;
-        case MG_BASKET_TOSS:    renderMgBasketToss(gfx); break;
-        // Bosses
-        case MG_BOSS_WOLF:       renderMgBossWolf(gfx); break;
-        case MG_BOSS_WIDOW:      renderMgBossWidow(gfx); break;
-        case MG_BOSS_TOLLKEEPER: renderMgBossTollkeeper(gfx); break;
-        case MG_BOSS_HART:       renderMgBossHart(gfx); break;
-        default: break;
-    }
+    if (_curMg < 24) {
+        switch (_curMg) {
+            case MG_JUMP:          renderMgJump(gfx); break;
+            case MG_SLASH:         renderMgSlash(gfx); break;
+            case MG_HIDE:          renderMgHide(gfx); break;
+            case MG_CHOP:          renderMgChop(gfx); break;
+            case MG_IMPOSTOR:      renderMgImpostor(gfx); break;
+            case MG_MASH:          renderMgMash(gfx); break;
+            case MG_WISP:          renderMgWisp(gfx); break;
+            case MG_FLAPPY:        renderMgFlappy(gfx); break;
+            case MG_SPORES:        renderMgSpores(gfx); break;
+            case MG_BEAR:          renderMgBear(gfx); break;
+            case MG_STAG_LEAP:     renderMgStagLeap(gfx); break;
+            case MG_HUNTER_DODGE:  renderMgHunterDodge(gfx); break;
+            case MG_GHOST_LANTERN: renderMgGhostLantern(gfx); break;
+            case MG_CAKE_STACK:    renderMgCakeStack(gfx); break;
+            case MG_RAVEN_STEAL:   renderMgRavenSteal(gfx); break;
+            case MG_CAT_BALANCE:   renderMgCatBalance(gfx); break;
+            case MG_PIP_FIND:      renderMgPipFind(gfx); break;
+            case MG_WISP_LANTERN:  renderMgWispLantern(gfx); break;
+            case MG_BRIDGE_DASH:   renderMgBridgeDash(gfx); break;
+            case MG_STRANGER_DOOR: renderMgStrangerDoor(gfx); break;
+            case MG_WOLF_TUG:      renderMgWolfTug(gfx); break;
+            case MG_STAR_WISH:     renderMgStarWish(gfx); break;
+            case MG_BELL_RING:     renderMgBellRing(gfx); break;
+            case MG_BASKET_TOSS:   renderMgBasketToss(gfx); break;
+            default: break;
+        }
+    } else if (_curMg < 34) { renderStageCottage(gfx); }
+    else if (_curMg < 44)   { renderStageCamp(gfx); }
+    else if (_curMg < 54)   { renderStageWitch(gfx); }
+    else if (_curMg < 64)   { renderStageHunter(gfx); }
+    else if (_curMg < 74)   { renderStageCarnival(gfx); }
+    else if (_curMg < 83)   { renderStageRetro(gfx); }
+    else if (_curMg < 92)   { renderStageAbsurd(gfx); }
+    else                    { renderBosses(gfx); }
 
     float rem = (_mgDuration > 0.01f) ? (1.0f - _mgTime / _mgDuration) : 0.0f;
     gfx.drawBombFuse(rem, millis(), _isBossStage);
@@ -669,14 +756,12 @@ void RedWareGame::renderMicrogame(GfxCanvas& gfx) {
 
 void RedWareGame::drawNightForestBg(GfxCanvas& gfx, float scrollX, uint16_t moonCol) {
     gfx.fillGradientV(0, 92, 10, 8, 28, 28, 16, 46);
-
     for (int i = 0; i < 18; ++i) {
         int sx = (i * 53 + 17) % CANVAS_W;
         int sy = 6 + ((i * 29) % 44);
         bool bright = (((int)(_globalTime * 4.0f) + i) & 3) == 0;
         gfx.putPixel(sx, sy, bright ? C_WHITE : rgb565BE(110, 118, 160));
     }
-
     gfx.fillCircleBlend50(216, 26, 20, moonCol);
     gfx.fillCircle(216, 26, 15, moonCol);
     gfx.fillCircle(222, 22, 12, rgb565BE(14, 10, 32));
@@ -691,7 +776,6 @@ void RedWareGame::drawNightForestBg(GfxCanvas& gfx, float scrollX, uint16_t moon
         int px = x - offNear;
         gfx.fillTriangle(px + 20, 58, px + 4, 94, px + 36, 94, C_PINE);
     }
-
     gfx.fillRect(0, 92, CANVAS_W, 28, C_DIRT);
     gfx.drawHLine(0, 92, CANVAS_W, C_DIRT_TOP);
     gfx.drawHLine(0, 93, CANVAS_W, rgb565BE(44, 72, 42));

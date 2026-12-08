@@ -3,18 +3,22 @@
 #include <stdbool.h>
 
 struct InputState {
-    // Unified ONE-BUTTON arcade state (GPIO 0 button OR screen touch OR GPIO 21 alt button)
+    // Unified ONE-BUTTON arcade state (GPIO 0 OR GPIO 21 OR touchscreen)
     bool down;
     bool justPressed;
     bool justReleased;
     uint32_t holdMs;
 
-    // Raw breakdown for visual feedback (touch ripple coordinates, etc.)
+    // Separate button edge signals for Title Screen stage-select convenience
+    bool btn0JustPressed;
+    bool btnAltJustPressed;
+
+    // Raw breakdown for visual feedback
     bool btnDown;
     bool touchDown;
     bool touchJustPressed;
-    int16_t touchX; // Logical canvas coordinates (0..267)
-    int16_t touchY; // Logical canvas coordinates (0..119)
+    int16_t touchX;
+    int16_t touchY;
 };
 
 class InputHardware {
@@ -30,9 +34,10 @@ private:
     bool _hasTouch = false;
     uint8_t _chipId = 0;
 
-    bool _prevBtnRaw = false;
-    bool _btnStable = false;
-    uint32_t _btnDebounceMs = 0;
+    bool _prevBtn0Raw = false, _btn0Stable = false;
+    uint32_t _btn0DebMs = 0;
+    bool _prevBtnAltRaw = false, _btnAltStable = false;
+    uint32_t _btnAltDebMs = 0;
 
     bool _prevTouchDown = false;
     int16_t _lastTouchX = 134;
