@@ -27,17 +27,29 @@ Powered by **27 lossless custom Aseprite sprite sheets** (including the towering
     Wolf Boss · Bell Widow · The Tollkeeper · 96×96 Briar Hart · Mega Witch Cauldron · Rogue Hunter 3× Duel · 8-Bit Mecha Wolf · Blood-Moon Alpha · Cave Bear King · Ancient Tree Titan · Phantom Graveyard King · Rooftop Cat Chase · 4-Phase Grand Mix Finale
 
 ## Hardware & Controls
-- **Board**: LILYGO T-Display-S3 AMOLED 1.91" (`BOARD_AMOLED_191`, ESP32-S3R8, 16 MB Flash, 8 MB OPI PSRAM)
-- **Display**: 536×240 RM67162 landscape QSPI AMOLED at 75 MHz (`268×120` double-buffered in internal SRAM, 2× Core 0 ping-pong DMA upscaled at **locked 60.0 FPS**)
+Supports **both** LilyGO T-Display-S3 boards from the same codebase:
+
+| Board | Display | Buttons | Build Flag |
+| :--- | :--- | :--- | :--- |
+| **LILYGO T-Display-S3 AMOLED 1.91"** *(default)* | 536×240 RM67162 75 MHz QSPI AMOLED | `GPIO 0` + `GPIO 21` *(+ CST816T touch)* | *(none — default)* |
+| **LILYGO T-Display-S3 IPS LCD 1.9"** *(non-AMOLED)* | 320×170 ST7789V 16 MHz 8-bit 8080 IPS LCD | `GPIO 0` + `GPIO 14` *(+ CST816S touch)* | `-DBOARD_T_DISPLAY_S3_LCD` |
+
+- **Pipeline**: `268×120` double-buffered internal-SRAM pixel-art canvas, Core 0 ping-pong DMA upscaled at **locked 60.0 FPS**
 - **Controls**:
-  - **In-Game (100% 1-Button)**: Either **GPIO 0** or **GPIO 21** (or tap anywhere on CST816T touch boards)
-  - **Title Screen**: `BTN1` (GPIO 0) plays · `BTN2` (GPIO 21) cycles Stage Select (`ALL 213 MIX`, Stages 1–17, `13 BOSS RUSH!`) · **Hold ~0.8 s** flips screen **180°** (saved to NVS)
+  - **In-Game (100% 1-Button)**: Either onboard button (`BTN1` or `BTN2`, or tap anywhere on touch variants)
+  - **Title Screen**: `BTN1` (`GPIO 0`) plays · `BTN2` (`GPIO 21` on AMOLED / `GPIO 14` on LCD) cycles Stage Select (`ALL 213 MIX`, Stages 1–17, `13 BOSS RUSH!`) · **Hold ~0.8 s** flips screen **180°** (saved to NVS)
   - **Game Over**: `BTN1` retries immediately · `BTN2` returns to Title / Stage Select
 
 ## Build & Flash (`arduino-cli`)
 ```bash
 git clone https://github.com/szabadkai/redware-esp32.git redware_esp32
 FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,UploadSpeed=921600"
+
+# 1) T-Display-S3 AMOLED 1.91" (default):
 arduino-cli compile --fqbn "$FQBN" redware_esp32
+arduino-cli upload -p /dev/cu.usbmodem* --fqbn "$FQBN" redware_esp32
+
+# 2) T-Display-S3 IPS LCD 1.9" (non-AMOLED):
+arduino-cli compile --fqbn "$FQBN" --build-property "compiler.cpp.extra_flags=-DBOARD_T_DISPLAY_S3_LCD" redware_esp32
 arduino-cli upload -p /dev/cu.usbmodem* --fqbn "$FQBN" redware_esp32
 ```

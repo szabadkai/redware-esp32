@@ -16,6 +16,15 @@ static bool i2cProbe(uint8_t addr) {
 
 void InputHardware::begin() {
     pinMode(BTN_BOOT_PIN, INPUT_PULLUP);
+#ifdef BOARD_T_DISPLAY_S3_LCD
+    // T-Display-S3 IPS LCD always has BTN2 on GPIO 14 (independent of touch)
+    pinMode(BTN_ALT_PIN, INPUT_PULLUP);
+    pinMode(TOUCH_RST, OUTPUT);
+    digitalWrite(TOUCH_RST, LOW);
+    delay(10);
+    digitalWrite(TOUCH_RST, HIGH);
+    delay(40);
+#endif
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000);
     Wire.setTimeOut(15);
@@ -29,7 +38,7 @@ void InputHardware::begin() {
         }
     }
     if (foundI2c == 0) {
-        Serial.println("[I2C] No I2C devices on SDA=3, SCL=2");
+        Serial.printf("[I2C] No I2C devices on SDA=%d, SCL=%d\n", TOUCH_SDA, TOUCH_SCL);
     }
 
     if (i2cProbe(CST816_ADDR)) {
@@ -50,11 +59,13 @@ void InputHardware::begin() {
 
         pinMode(TOUCH_IRQ, INPUT_PULLUP);
         attachInterrupt(digitalPinToInterrupt(TOUCH_IRQ), isrTouch, FALLING);
-        Serial.printf("[INPUT] CST816T touch @ 0x15 (chipId=0x%02X) + GPIO0 button\n", _chipId);
+        Serial.printf("[INPUT] CST816 touch @ 0x15 (chipId=0x%02X) + GPIO%d/GPIO%d buttons\n",
+                      _chipId, BTN_BOOT_PIN, BTN_ALT_PIN);
     } else {
         _hasTouch = false;
         pinMode(BTN_ALT_PIN, INPUT_PULLUP);
-        Serial.println("[INPUT] Non-touch 1.91\" variant: GPIO0 + GPIO21 buttons");
+        Serial.printf("[INPUT] Non-touch %s: GPIO%d + GPIO%d buttons\n",
+                      BOARD_NAME_STR, BTN_BOOT_PIN, BTN_ALT_PIN);
     }
 }
 
@@ -87,9 +98,14 @@ void InputHardware::poll(InputState& out, bool flipped180) {
     if ((now - _btn0DebMs) >= 14) _btn0Stable = raw0;
     out.btn0JustPressed = (_btn0Stable && !prev0);
 
-    // Debounce GPIO 21 on non-touch variant
+    // Debounce secondary button (always active on T-Display-S3 LCD GPIO 14; active on non-touch AMOLED GPIO 21)
     bool prevAlt = _btnAltStable;
-    if (!_hasTouch) {
+#ifdef BOARD_T_DISPLAY_S3_LCD
+    bool pollAlt = true;
+#else
+    bool pollAlt = !_hasTouch;
+#endif
+    if (pollAlt) {
         bool rawAlt = (digitalRead(BTN_ALT_PIN) == LOW);
         if (rawAlt != _prevBtnAltRaw) { _prevBtnAltRaw = rawAlt; _btnAltDebMs = now; }
         if ((now - _btnAltDebMs) >= 14) _btnAltStable = rawAlt;
@@ -113,8 +129,14 @@ void InputHardware::poll(InputState& out, bool flipped180) {
             if (readCst816(d, rx, ry)) {
                 curTouch = d;
                 if (curTouch) {
+#ifdef BOARD_T_DISPLAY_S3_LCD
+                    // T-Display-S3 Touch CST816S portrait raw (0..169, 0..319) -> landscape logical (0..267, 0..119)
+                    int16_t lx = (int16_t)(((int32_t)ry * CANVAS_W) / SCREEN_WIDTH);
+                    int16_t ly = (int16_t)(((int32_t)(SCREEN_HEIGHT - 1 - rx) * CANVAS_H) / SCREEN_HEIGHT);
+#else
                     int16_t lx = rx / 2;
                     int16_t ly = ry / 2;
+#endif
                     if (flipped180) {
                         lx = (CANVAS_W - 1) - lx;
                         ly = (CANVAS_H - 1) - ly;

@@ -1,5 +1,7 @@
-#include "display_rm67162.h"
 #include "pin_config.h"
+#ifndef BOARD_T_DISPLAY_S3_LCD
+
+#include "display_rm67162.h"
 #include <Arduino.h>
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
@@ -295,3 +297,5 @@ void DisplayRM67162::submitFrame2x(const uint16_t* fb268BE) {
     _pendingFb = fb268BE;
     xSemaphoreGive(_frameReadySem);
 }
+
+#endif // !BOARD_T_DISPLAY_S3_LCD

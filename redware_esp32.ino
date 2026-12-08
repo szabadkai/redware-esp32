@@ -27,7 +27,7 @@ void setup() {
 
     Serial.println();
     Serial.println("================================================");
-    Serial.println("  REDWARE! 1-Button Microgames - AMOLED 1.91\"");
+    Serial.printf("  REDWARE! 213 Microgames - %s\n", BOARD_NAME_STR);
     Serial.println("================================================");
     Serial.printf("[SYS] CPU=%u MHz, FreeHeap=%u, FreePSRAM=%u\n",
                   ESP.getCpuFreqMHz(), ESP.getFreeHeap(), ESP.getFreePsram());
@@ -35,9 +35,13 @@ void setup() {
     randomSeed((uint32_t)esp_random());
 
     if (!g_display.begin(false)) {
-        Serial.println("[ERR] DisplayRM67162::begin failed!");
+        Serial.println("[ERR] Display::begin failed!");
     } else {
+#ifdef BOARD_T_DISPLAY_S3_LCD
+        Serial.println("[DISP] ST7789V 320x170 16MHz 8080 IPS LCD OK");
+#else
         Serial.println("[DISP] RM67162 536x240 75MHz QSPI AMOLED OK");
+#endif
     }
 
     // Init input AFTER display power rail (GPIO 38) is enabled so touch rail is powered!
