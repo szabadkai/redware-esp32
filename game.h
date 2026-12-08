@@ -45,8 +45,8 @@ private:
     static constexpr int MAX_LIVES     = 4;
     static constexpr int MAX_PARTICLES = 72;
     static constexpr int MAX_RIPPLES   = 6;
-    static constexpr int NUM_BOSSES    = 8;
-    static constexpr int SEEN_BYTES    = 16; // 128 bits >= 100 microgames!
+    static constexpr int NUM_BOSSES    = 13;
+    static constexpr int SEEN_BYTES    = 28; // 224 bits >= 213 microgames!
 
     // Deck, NVS & flow helpers
     void loadPrefs();
@@ -84,43 +84,34 @@ private:
     void renderMicrogame(GfxCanvas& gfx);
     void renderGameOver(GfxCanvas& gfx);
 
-    // Modular microgame pack initializers / updaters / renderers
+    // Modular microgame pack dispatchers
     void initMicrogameState();
     bool initPack1();
     bool initPack2();
     bool initPack3();
     bool initBosses();
 
-    // New 7 Stage Packs (68 microgames) — self-contained init/update/render dispatchers!
-    bool initStageCottage();
-    void updateStageCottage(float dt, const InputState& in);
-    void renderStageCottage(GfxCanvas& gfx);
+    // Stage Packs 4..10 (existing 68 microgames: 24..91)
+    bool initStageCottage();  void updateStageCottage(float dt, const InputState& in);  void renderStageCottage(GfxCanvas& gfx);
+    bool initStageCamp();     void updateStageCamp(float dt, const InputState& in);     void renderStageCamp(GfxCanvas& gfx);
+    bool initStageWitch();    void updateStageWitch(float dt, const InputState& in);    void renderStageWitch(GfxCanvas& gfx);
+    bool initStageHunter();   void updateStageHunter(float dt, const InputState& in);   void renderStageHunter(GfxCanvas& gfx);
+    bool initStageCarnival(); void updateStageCarnival(float dt, const InputState& in); void renderStageCarnival(GfxCanvas& gfx);
+    bool initStageRetro();    void updateStageRetro(float dt, const InputState& in);    void renderStageRetro(GfxCanvas& gfx);
+    bool initStageAbsurd();   void updateStageAbsurd(float dt, const InputState& in);   void renderStageAbsurd(GfxCanvas& gfx);
 
-    bool initStageCamp();
-    void updateStageCamp(float dt, const InputState& in);
-    void renderStageCamp(GfxCanvas& gfx);
+    // Stage Packs 11..19 (108 brand-new microgames: 92..199!)
+    bool initStageBakery();   void updateStageBakery(float dt, const InputState& in);   void renderStageBakery(GfxCanvas& gfx);
+    bool initStageWoods2();   void updateStageWoods2(float dt, const InputState& in);   void renderStageWoods2(GfxCanvas& gfx);
+    bool initStageSports();   void updateStageSports(float dt, const InputState& in);   void renderStageSports(GfxCanvas& gfx);
+    bool initStageSpooky();   void updateStageSpooky(float dt, const InputState& in);   void renderStageSpooky(GfxCanvas& gfx);
+    bool initStageMusic();    void updateStageMusic(float dt, const InputState& in);    void renderStageMusic(GfxCanvas& gfx);
+    bool initStageBrain();    void updateStageBrain(float dt, const InputState& in);    void renderStageBrain(GfxCanvas& gfx);
+    bool initStageSea();      void updateStageSea(float dt, const InputState& in);      void renderStageSea(GfxCanvas& gfx);
+    bool initStageRetro2();   void updateStageRetro2(float dt, const InputState& in);   void renderStageRetro2(GfxCanvas& gfx);
+    bool initStageAbsurd2();  void updateStageAbsurd2(float dt, const InputState& in);  void renderStageAbsurd2(GfxCanvas& gfx);
 
-    bool initStageWitch();
-    void updateStageWitch(float dt, const InputState& in);
-    void renderStageWitch(GfxCanvas& gfx);
-
-    bool initStageHunter();
-    void updateStageHunter(float dt, const InputState& in);
-    void renderStageHunter(GfxCanvas& gfx);
-
-    bool initStageCarnival();
-    void updateStageCarnival(float dt, const InputState& in);
-    void renderStageCarnival(GfxCanvas& gfx);
-
-    bool initStageRetro();
-    void updateStageRetro(float dt, const InputState& in);
-    void renderStageRetro(GfxCanvas& gfx);
-
-    bool initStageAbsurd();
-    void updateStageAbsurd(float dt, const InputState& in);
-    void renderStageAbsurd(GfxCanvas& gfx);
-
-    // Original Pack 1 (mg_pack1.cpp)
+    // Original Packs 1-3
     void updateMgJump(float dt, const InputState& in);
     void updateMgSlash(float dt, const InputState& in);
     void updateMgHide(float dt, const InputState& in);
@@ -142,7 +133,6 @@ private:
     void renderMgSpores(GfxCanvas& gfx);
     void renderMgBear(GfxCanvas& gfx);
 
-    // Original Pack 2 (mg_pack2.cpp)
     void updateMgStagLeap(float dt, const InputState& in);
     void updateMgHunterDodge(float dt, const InputState& in);
     void updateMgGhostLantern(float dt, const InputState& in);
@@ -158,7 +148,6 @@ private:
     void renderMgCatBalance(GfxCanvas& gfx);
     void renderMgPipFind(GfxCanvas& gfx);
 
-    // Original Pack 3 (mg_pack3.cpp)
     void updateMgWispLantern(float dt, const InputState& in);
     void updateMgBridgeDash(float dt, const InputState& in);
     void updateMgStrangerDoor(float dt, const InputState& in);
@@ -174,7 +163,7 @@ private:
     void renderMgBellRing(GfxCanvas& gfx);
     void renderMgBasketToss(GfxCanvas& gfx);
 
-    // All 8 Bosses (mg_bosses.cpp)
+    // All 13 Bosses (mg_bosses.cpp)
     void updateBosses(float dt, const InputState& in);
     void renderBosses(GfxCanvas& gfx);
     void updateMgBossWolf(float dt, const InputState& in);
@@ -185,6 +174,11 @@ private:
     void updateMgBossHunterDuel(float dt, const InputState& in);
     void updateMgBossRetroMecha(float dt, const InputState& in);
     void updateMgBossFinalWolf(float dt, const InputState& in);
+    void updateMgBossBearKing(float dt, const InputState& in);
+    void updateMgBossTreeTitan(float dt, const InputState& in);
+    void updateMgBossGhostKing(float dt, const InputState& in);
+    void updateMgBossCatChase(float dt, const InputState& in);
+    void updateMgBossMegaMix(float dt, const InputState& in);
     void renderMgBossWolf(GfxCanvas& gfx);
     void renderMgBossWidow(GfxCanvas& gfx);
     void renderMgBossTollkeeper(GfxCanvas& gfx);
@@ -193,6 +187,11 @@ private:
     void renderMgBossHunterDuel(GfxCanvas& gfx);
     void renderMgBossRetroMecha(GfxCanvas& gfx);
     void renderMgBossFinalWolf(GfxCanvas& gfx);
+    void renderMgBossBearKing(GfxCanvas& gfx);
+    void renderMgBossTreeTitan(GfxCanvas& gfx);
+    void renderMgBossGhostKing(GfxCanvas& gfx);
+    void renderMgBossCatChase(GfxCanvas& gfx);
+    void renderMgBossMegaMix(GfxCanvas& gfx);
 
     // Common scenic helpers
     void drawNightForestBg(GfxCanvas& gfx, float scrollX, uint16_t moonCol);
@@ -227,7 +226,7 @@ private:
     bool _interFirst      = true;
     bool _interHealed     = false;
 
-    // Shuffled deck of active stage microgames (up to 92)
+    // Shuffled deck of active stage microgames (up to 200)
     uint16_t _deck[MG_REGULAR_COUNT];
     int _deckLen = 0;
     int _deckPos = 0;
