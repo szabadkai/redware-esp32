@@ -15,7 +15,8 @@ enum SpriteTint : uint8_t {
     TINT_CRIMSON    = 2,
     TINT_SILHOUETTE = 3,
     TINT_GOLD       = 4,
-    TINT_GREEN      = 5
+    TINT_GREEN      = 5,
+    TINT_CYAN       = 6
 };
 
 class GfxCanvas {
@@ -25,7 +26,6 @@ public:
     uint16_t* backBuffer() { return _fb[_backIdx]; }
     void swapBuffers() { _backIdx = 1 - _backIdx; _cur = _fb[_backIdx]; }
 
-    // Camera offset (e.g. screen shake). Reset to (0,0) before drawing fixed HUD overlays.
     void setOffset(int ox, int oy) { _ox = ox; _oy = oy; }
     void resetOffset() { _ox = 0; _oy = 0; }
 
@@ -33,18 +33,22 @@ public:
     void fillGradientV(int y0, int y1,
                        uint8_t r0, uint8_t g0, uint8_t b0,
                        uint8_t r1, uint8_t g1, uint8_t b1);
-    void flashOverlay(uint16_t colBE); // Fast 50% full-screen color flash
+    void flashOverlay(uint16_t colBE);
 
     void putPixel(int x, int y, uint16_t colBE);
     void putPixelBlend50(int x, int y, uint16_t colBE);
     void fillRect(int x, int y, int w, int h, uint16_t colBE);
     void fillRectBlend50(int x, int y, int w, int h, uint16_t colBE);
+    void fillRoundedRect(int x, int y, int w, int h, uint16_t colBE);
     void drawRect(int x, int y, int w, int h, uint16_t colBE);
     void drawHLine(int x, int y, int w, uint16_t colBE);
     void drawVLine(int x, int y, int h, uint16_t colBE);
     void drawLine(int x0, int y0, int x1, int y1, uint16_t colBE, int thickness = 1);
+    void drawDottedLine(int x0, int y0, int x1, int y1, uint16_t colBE, int step = 4);
     void fillCircle(int cx, int cy, int r, uint16_t colBE);
+    void fillCircleBlend50(int cx, int cy, int r, uint16_t colBE);
     void drawCircle(int cx, int cy, int r, uint16_t colBE);
+    void drawRingThick(int cx, int cy, int r, int thickness, uint16_t colBE);
     void fillEllipseShadow(int cx, int cy, int rx, int ry);
     void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t colBE, bool blend50 = false);
 
@@ -67,10 +71,11 @@ public:
     void drawHeart(int cx, int cy, bool filled, bool cracked = false);
     void drawBombFuse(float remaining01, uint32_t nowMs, bool isBoss);
 
-    // Helper: pick animation frame index from sheet/tag/elapsed seconds
     static uint8_t animFrame(SpriteId id, AnimId anim, float timeSec, bool loop = true);
 
 private:
+    void drawGlyphFast(int x, int y, uint8_t glyphIdx, uint16_t colBE, int scale);
+
     uint16_t* _fb[2] = {nullptr, nullptr};
     uint16_t* _cur = nullptr;
     int _backIdx = 0;

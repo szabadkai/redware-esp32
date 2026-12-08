@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// Auto-generated lossless indexed sprite sheets for REDWARE! (LilyGO AMOLED 1.91")
+// Auto-generated lossless indexed sprite sheets for REDWARE! (27 sheets, LilyGO AMOLED 1.91")
 // Palette index 0 is transparent; palette entries are big-endian RGB565 for direct QSPI DMA.
 
 enum SpriteId : uint8_t {
@@ -18,9 +18,21 @@ enum SpriteId : uint8_t {
     SPR_WISP = 10,
     SPR_BRAMBLE = 11,
     SPR_BEAR = 12,
-    SPR_WOLF_BOSS = 13,
-    SPR_BELL_WIDOW = 14,
-    SPR_COUNT = 15
+    SPR_STAG = 13,
+    SPR_HUNTER = 14,
+    SPR_GHOST_HUNTER = 15,
+    SPR_MOTHER = 16,
+    SPR_RAVEN = 17,
+    SPR_LOST_WISP = 18,
+    SPR_CAT_WOMAN = 19,
+    SPR_PIP = 20,
+    SPR_WREN = 21,
+    SPR_STRANGER = 22,
+    SPR_WOLF_BOSS = 23,
+    SPR_BELL_WIDOW = 24,
+    SPR_TOLLKEEPER = 25,
+    SPR_BRIAR_HART = 26,
+    SPR_COUNT = 27
 };
 
 enum AnimId : uint8_t {

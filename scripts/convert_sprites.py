@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert Little Red Riding Hood Aseprite sheets into lossless indexed RGB565-BE C/C++ arrays for REDWARE!"""
+"""Convert 27 Little Red Riding Hood Aseprite sheets into lossless indexed RGB565-BE C/C++ arrays for REDWARE!"""
 
 import json
 import os
@@ -22,8 +22,20 @@ SPRITES = [
     ("SPR_WISP",          "will_o_wisp"),
     ("SPR_BRAMBLE",       "thorn_brambles"),
     ("SPR_BEAR",          "brown_bear"),
+    ("SPR_STAG",          "forest_stag"),
+    ("SPR_HUNTER",        "rogue_hunter"),
+    ("SPR_GHOST_HUNTER",  "ghost_hunter"),
+    ("SPR_MOTHER",        "mother"),
+    ("SPR_RAVEN",         "raven"),
+    ("SPR_LOST_WISP",     "lost_wisp"),
+    ("SPR_CAT_WOMAN",     "cat_woman"),
+    ("SPR_PIP",           "story_npcs/pip"),
+    ("SPR_WREN",          "story_npcs/sister_wren"),
+    ("SPR_STRANGER",      "story_npcs/stranger"),
     ("SPR_WOLF_BOSS",     "bosses/wolf_boss"),
     ("SPR_BELL_WIDOW",    "bosses/bell_widow"),
+    ("SPR_TOLLKEEPER",    "bosses/tollkeeper"),
+    ("SPR_BRIAR_HART",    "bosses/briar_hart"),
 ]
 
 TAG_ORDER = ["idle", "run", "attack", "special", "hit", "death"]
@@ -40,7 +52,7 @@ def main():
         "#pragma once",
         "#include <stdint.h>",
         "",
-        "// Auto-generated lossless indexed sprite sheets for REDWARE! (LilyGO AMOLED 1.91\")",
+        "// Auto-generated lossless indexed sprite sheets for REDWARE! (27 sheets, LilyGO AMOLED 1.91\")",
         "// Palette index 0 is transparent; palette entries are big-endian RGB565 for direct QSPI DMA.",
         "",
         "enum SpriteId : uint8_t {",
@@ -127,7 +139,13 @@ def main():
             bboxes.append((min_x, min_y, max_x, max_y, dur))
 
         tag_map = {t["name"]: (t["from"], t["to"] - t["from"] + 1) for t in meta["meta"]["frameTags"]}
-        anim_ranges = [tag_map.get(t, (0, 1)) for t in TAG_ORDER]
+        # Map 'jump' -> 'special' fallback for sheets like cat_woman
+        if "special" not in tag_map and "jump" in tag_map:
+            tag_map["special"] = tag_map["jump"]
+        if "attack" not in tag_map and "jump" in tag_map:
+            tag_map["attack"] = tag_map["jump"]
+        default_range = tag_map.get("idle", (0, 1))
+        anim_ranges = [tag_map.get(t, default_range) for t in TAG_ORDER]
 
         cpp_lines.append(f"static const uint16_t {c_sym}_pal[{len(pal_list)}] = {{")
         for i in range(0, len(pal_list), 12):
